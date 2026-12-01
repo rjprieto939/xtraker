@@ -114,7 +114,8 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: github.event_name == 'push'
+    # publish whatever platforms finished (a macOS runner shortage must not block the Windows release)
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -122,6 +123,10 @@ jobs:
         with:
           path: dist-release
           merge-multiple: true
+      - name: Check artifacts
+        run: |
+          ls -la dist-release
+          test -n "$(ls -A dist-release)" || { echo "No platform produced artifacts"; exit 1; }
       - name: Compute release tag
         id: tag
         run: |
