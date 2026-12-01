@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from .paths import models_dir
+from .paths import bundled_models_dir, models_dir
 
 ProgressFn = Callable[[dict], None]
 
@@ -93,8 +93,30 @@ def _write_state(state: dict) -> None:
     _state_file().write_text(json.dumps(state, indent=2))
 
 
+def _bundled_state() -> dict:
+    b = bundled_models_dir()
+    if not b:
+        return {}
+    try:
+        return json.loads((b / "xtraker-models.json").read_text())
+    except Exception:
+        return {}
+
+
+def is_bundled(key: str) -> bool:
+    return bool(_bundled_state().get(key, {}).get("installed"))
+
+
 def is_installed(key: str) -> bool:
-    return bool(_read_state().get(key, {}).get("installed"))
+    return is_bundled(key) or bool(_read_state().get(key, {}).get("installed"))
+
+
+def model_dir_for(key: str) -> Path:
+    """Folder that holds this model's files: the installer's bundled folder or the user's folder."""
+    b = bundled_models_dir()
+    if b and is_bundled(key):
+        return b
+    return models_dir()
 
 
 def list_models() -> dict:
@@ -104,20 +126,20 @@ def list_models() -> dict:
     return {
         "dir": str(models_dir()),
         "runtime": runtime.status(),
-        "models": [{"key": k, **v, "installed": bool(state.get(k, {}).get("installed"))} for k, v in MODELS.items()],
-        "presets": [{"key": k, **v, "ready": all(state.get(m, {}).get("installed") for m in v["models"])}
-                    for k, v in PRESETS.items()],
+        "models": [{"key": k, **v, "installed": is_installed(k), "bundled": is_bundled(k)} for k, v in MODELS.items()],
+        "presets": [{"key": k, **v, "ready": all(is_installed(m) for m in v["models"]),
+                     "bundled": all(is_bundled(m) for m in v["models"])} for k, v in PRESETS.items()],
     }
 
 
-def make_separator(output_dir: str | None = None, **kwargs):
+def make_separator(output_dir: str | None = None, model_dir: str | Path | None = None, **kwargs):
     from audio_separator.separator import Separator
 
     # audio-separator insists on an `ffmpeg` executable (it only uses it for writing files through
     # pydub). Xtraker reads/writes audio itself and runs models via separate_numpy, so ffmpeg is
     # never needed - and it is not installed on most Windows machines.
     Separator.check_ffmpeg_installed = lambda self: None
-    return Separator(model_file_dir=str(models_dir()), output_dir=output_dir or str(models_dir()),
+    return Separator(model_file_dir=str(model_dir or models_dir()), output_dir=output_dir or str(models_dir()),
                      log_level=logging.WARNING, **kwargs)
 
 
@@ -144,6 +166,9 @@ class _ProgressTqdm:
 
 def download(keys: list[str], progress: ProgressFn | None = None) -> dict:
     """Download (and verify) the given models into the Xtraker models folder."""
+    keys = [k for k in keys if not is_bundled(k)]
+    if not keys:
+        return list_models()
     from . import runtime
 
     runtime.ensure(progress)

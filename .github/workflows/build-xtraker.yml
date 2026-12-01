@@ -29,10 +29,9 @@ jobs:
         include:
           - name: Windows x64
             os: windows-latest
-            builder_args: --win nsis portable zip --x64
+            builder_args: --win nsis zip --x64
             artifacts: |
               release/Xtraker-Setup.exe
-              release/Xtraker-Portable.exe
               release/Xtraker-Windows.zip
           - name: macOS Apple Silicon
             os: macos-latest
@@ -89,12 +88,15 @@ jobs:
         working-directory: engine
         run: pyinstaller --noconfirm --clean --log-level WARN xtraker-engine.spec
 
-      - name: Self-test frozen engine (downloads the PyTorch runtime like a user's first start)
+      - name: Stage the standalone bundle (PyTorch + AI models of the Equilibrado preset)
+        run: python scripts/stage_bundle.py --preset balanced --out bundled
+
+      - name: Self-test frozen engine OFFLINE with an empty data folder (everything must come from the bundle)
         working-directory: engine/dist/xtraker-engine
         env:
           XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data
-          XTRAKER_FORCE_CPU: "1"
-          XTRAKER_SELFTEST_DOWNLOAD: "1"
+          XTRAKER_BUNDLED_DIR: ${{ github.workspace }}/bundled
+          XTRAKER_SELFTEST_OFFLINE: "1"
         run: |
           if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
 
@@ -107,6 +109,41 @@ jobs:
         run: |
           npm run build
           npx electron-builder ${{ matrix.builder_args }} --publish never
+
+      # ------------------------------------------------------------------ install + open + use the real app
+      - name: Install the app (silent) on drive D:, open it and separate a song
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "D:\XtrakerTest"
+          Start-Process -FilePath "release\Xtraker-Setup.exe" -ArgumentList "/S", "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\Xtraker.exe")) { throw "El instalador no creó $dir\Xtraker.exe" }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Xtraker.lnk"
+          if (Test-Path $lnk) { "Icono del escritorio: OK ($lnk)" } else { "AVISO: no se encontró el icono del escritorio ($lnk)" }
+          python scripts/make_test_song.py "$env:RUNNER_TEMP\song.wav"
+          python scripts/ui-smoke/prepare.py "$env:RUNNER_TEMP\song.wav" "$env:RUNNER_TEMP\smoke-result.json" "smoke-shots" "$env:RUNNER_TEMP\smoke.js"
+          $env:XTRAKER_AUTOMATION = "$env:RUNNER_TEMP\smoke.js"
+          $p = Start-Process -FilePath "$dir\Xtraker.exe" -PassThru
+          if (-not $p.WaitForExit(40 * 60 * 1000)) { $p.Kill(); throw "La app no terminó la prueba a tiempo" }
+          Get-Content "$env:RUNNER_TEMP\smoke-result.json"
+          $r = Get-Content "$env:RUNNER_TEMP\smoke-result.json" | ConvertFrom-Json
+          if (-not $r.ok) { throw "La prueba de la app falló: $($r.error)" }
+          if ($r.app.dataMode -ne "external") { throw "Instalada en D: debía guardar los datos junto a la app (modo external), fue: $($r.app.dataMode)" }
+          $dl = Get-ChildItem "$dir\XtrakerData\models" -Filter *.ckpt -ErrorAction SilentlyContinue
+          if ($dl) { throw "Se descargaron modelos aunque venían incluidos" }
+          "Separación en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
+
+      - name: Upload app screenshots
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xtraker-Windows-capturas
+          path: |
+            smoke-shots/
+            ${{ runner.temp }}/smoke-result.json
+          if-no-files-found: ignore
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -156,12 +193,12 @@ jobs:
 
             | Sistema | Archivo |
             |---|---|
-            | Windows 10/11 x64 (instalador) | `Xtraker-Setup.exe` |
-            | Windows 10/11 x64 (portable, un solo archivo) | `Xtraker-Portable.exe` |
-            | Windows 10/11 x64 (carpeta ZIP, ideal para disco externo) | `Xtraker-Windows.zip` |
+            | Windows 10/11 x64 — instalador completo | `Xtraker-Setup.exe` |
+            | Windows 10/11 x64 — carpeta ZIP completa (sin instalar, ideal para disco externo) | `Xtraker-Windows.zip` |
             | macOS Apple Silicon | `Xtraker.dmg` |
 
             **Disco externo:** al instalar elige una carpeta en el disco externo (o descomprime el ZIP allí). Xtraker guardará modelos, motor y sesiones en `XtrakerData` junto a la app, sin usar el disco principal. El instalador crea el icono en el escritorio. Manual completo dentro de la app con **F1**.
 
-            En el primer arranque Xtraker descarga el motor PyTorch (CPU, CUDA si hay GPU NVIDIA, o Metal en Mac) y los modelos de IA elegidos.
+            **Paquete completo:** incluye el motor PyTorch y los modelos de IA de los presets Rápido y Equilibrado. Funciona sin internet desde el primer arranque. Opcional: modelos del preset Estudio y aceleración CUDA desde el gestor de modelos.
+            Antes de publicarse, este instalador se instaló en una máquina Windows, se abrió y separó una canción automáticamente (ver capturas en los artefactos de Actions).
             macOS: la app no está firmada por Apple; tras copiarla a Aplicaciones ejecuta `xattr -cr /Applications/Xtraker.app` la primera vez.

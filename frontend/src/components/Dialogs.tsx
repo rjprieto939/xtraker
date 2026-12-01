@@ -14,6 +14,7 @@ interface ModelInfo {
   label: string;
   sizeMB: number;
   installed: boolean;
+  bundled?: boolean;
 }
 interface PresetInfo {
   key: string;
@@ -21,10 +22,11 @@ interface PresetInfo {
   description: string;
   models: string[];
   ready: boolean;
+  bundled?: boolean;
 }
 interface ModelsList {
   dir: string;
-  runtime: { installed: boolean; variant: string | null; version: string | null; nvidia: boolean; wantedVersion: string };
+  runtime: { installed: boolean; bundled?: boolean; variant: string | null; version: string | null; nvidia: boolean; wantedVersion: string };
   models: ModelInfo[];
   presets: PresetInfo[];
 }
@@ -105,7 +107,7 @@ export function ModelManager() {
             <div className="font-semibold">Motor de inferencia PyTorch {list.runtime.version ?? list.runtime.wantedVersion}</div>
             <div className="text-[11px] text-muted">
               {list.runtime.installed
-                ? `Instalado · aceleración ${String(list.runtime.variant ?? "").toUpperCase()}`
+                ? `${list.runtime.bundled ? "Incluido en el paquete" : "Instalado"} · aceleración ${String(list.runtime.variant ?? "").toUpperCase()}`
                 : list.runtime.nvidia
                   ? "GPU NVIDIA detectada: se instalará la versión CUDA (~2.5 GB)"
                   : "Se instalará automáticamente con el primer modelo (~130 MB)"}
@@ -131,7 +133,10 @@ export function ModelManager() {
             <div key={p.key} className="flex items-center gap-3 rounded-lg border border-line bg-bg/40 p-3">
               {p.ready ? <CheckCircle2 size={18} className="text-[#7CDB6A]" /> : <Circle size={18} className="text-muted" />}
               <div className="flex-1">
-                <div className="font-semibold">{p.label}</div>
+                <div className="font-semibold">
+                  {p.label}
+                  {p.bundled && <span className="ml-2 rounded bg-[#7CDB6A]/15 px-1.5 py-0.5 text-[10px] font-normal text-[#7CDB6A]">Incluido</span>}
+                </div>
                 <div className="text-[11px] text-muted">{p.description}</div>
               </div>
               {!p.ready && (
@@ -148,7 +153,10 @@ export function ModelManager() {
         {list?.models.map((m) => (
           <div key={m.key} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-panel2">
             {m.installed ? <CheckCircle2 size={14} className="text-[#7CDB6A]" /> : <Circle size={14} className="text-muted" />}
-            <span className="flex-1">{m.label}</span>
+            <span className="flex-1">
+              {m.label}
+              {m.bundled && <span className="ml-2 text-[10px] text-[#7CDB6A]">incluido</span>}
+            </span>
             <span className="text-[11px] text-muted">~{m.sizeMB} MB</span>
             {!m.installed && (
               <button className="btn-ghost" disabled={!!progress} onClick={() => void download([m.key])} title="Descargar">
@@ -169,7 +177,7 @@ export function SeparateDialog() {
   const setDialog = useStore((s) => s.setDialog);
   const { list } = useModels(open);
   const [file, setFile] = useState<string | null>(null);
-  const [preset, setPreset] = useState("studio");
+  const [preset, setPreset] = useState("balanced");
   const [dereverb, setDereverb] = useState(false);
   const [denoise, setDenoise] = useState(false);
   if (!open) return null;
@@ -206,7 +214,12 @@ export function SeparateDialog() {
             <input type="radio" checked={preset === p.key} onChange={() => setPreset(p.key)} />
             <div className="flex-1">
               <div className="font-semibold">
-                {p.label} {!p.ready && <span className="ml-1 text-[10px] font-normal text-muted">(se descargarán los modelos)</span>}
+                {p.label}{" "}
+                {p.bundled ? (
+                  <span className="ml-1 text-[10px] font-normal text-[#7CDB6A]">(incluido, sin descargas)</span>
+                ) : (
+                  !p.ready && <span className="ml-1 text-[10px] font-normal text-muted">(requiere descargar modelos extra)</span>
+                )}
               </div>
               <div className="text-[11px] text-muted">{p.description}</div>
             </div>

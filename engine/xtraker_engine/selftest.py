@@ -107,7 +107,32 @@ def run() -> int:
                         str(Path(tempfile.mkdtemp()) / "x.mid"))
         return Path(p).stat().st_size
 
-    for name, fn in [("torch", c_torch), ("audio-separator", c_separator), ("descarga+separación", c_download_and_separate), ("WORLD", c_world),
+    def c_offline_bundled():
+        """With the network blocked and an empty data folder: models + PyTorch must come from the package."""
+        if os.environ.get("XTRAKER_SELFTEST_OFFLINE") != "1":
+            return "omitido"
+        import socket
+
+        from . import models, runtime
+        from .separation import separate_array
+
+        def blocked(*_a, **_k):
+            raise OSError("red bloqueada por el self-test")
+
+        real_connect = socket.socket.connect
+        socket.socket.connect = blocked
+        try:
+            st = runtime.status()
+            assert st["installed"], st
+            lm = models.list_models()
+            preset = max((p for p in lm["presets"] if p["bundled"]), key=lambda p: len(p["models"]))
+            res = separate_array(stereo[:, : sr * 4], sr, preset["key"])
+        finally:
+            socket.socket.connect = real_connect
+        assert not any((models.models_dir()).glob("*.ckpt")), "se descargó algo"
+        return f"sin red: preset '{preset['key']}' -> {sorted(res)} (torch {st['variant']})"
+
+    for name, fn in [("offline (paquete completo)", c_offline_bundled), ("torch", c_torch), ("audio-separator", c_separator), ("descarga+separación", c_download_and_separate), ("WORLD", c_world),
                      ("RubberBand", c_rubberband), ("BasicPitch", c_basic_pitch), ("analysis", c_analysis),
                      ("audio io", c_io), ("midi", c_midi)]:
         check(name, fn)

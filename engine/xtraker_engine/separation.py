@@ -71,6 +71,7 @@ class _Runner:
     """Loads one model at a time (keeps RAM/VRAM low) and runs it on numpy audio."""
 
     def __init__(self, progress: ProgressFn | None, cancel: Callable[[], bool] | None):
+        self.seps: dict[str, object] = {}  # one Separator per model folder (bundled / user)
         self.sep = None
         self.loaded = None
         self.progress = progress
@@ -79,9 +80,13 @@ class _Runner:
     def run(self, key: str, audio: np.ndarray, sr: int) -> dict[str, np.ndarray]:
         if self.cancel():
             raise Cancelled()
-        if self.sep is None:
-            self.sep = models.make_separator(normalization_threshold=1.0, amplification_threshold=0.0,
-                                             sample_rate=sr)
+        folder = str(models.model_dir_for(key))
+        if folder not in self.seps:
+            self.seps[folder] = models.make_separator(model_dir=folder, normalization_threshold=1.0,
+                                                      amplification_threshold=0.0, sample_rate=sr)
+        if self.sep is not self.seps[folder]:
+            self.sep = self.seps[folder]
+            self.loaded = None
         if self.loaded != key:
             self.sep.load_model(models.MODELS[key]["file"])
             self.loaded = key

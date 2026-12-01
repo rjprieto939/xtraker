@@ -41,15 +41,15 @@ const SECTIONS: Section[] = [
             <>Abre Xtraker con el icono del escritorio.</>,
             <>Pulsa <b>Abrir canción</b> y elige un archivo de audio (WAV, MP3, FLAC, AIFF, OGG o M4A).</>,
             <>Elige una calidad (ver sección 2) y pulsa <b>Separar</b>.</>,
-            <>La primera vez Xtraker descarga el motor de IA (PyTorch) y los modelos. Solo ocurre una vez; luego funciona sin internet.</>,
+            <>El paquete ya incluye el motor de IA y los modelos de los presets <b>Rápido</b> y <b>Equilibrado</b>: funciona sin internet desde el primer momento. Solo el preset <b>Estudio</b> necesita descargar modelos extra (una vez).</>,
           ]}
         />
-        <Tip>Si tienes una tarjeta gráfica NVIDIA, Xtraker la detecta y descarga la versión acelerada (CUDA). En Mac con chip Apple usa la aceleración Metal automáticamente.</Tip>
+        <Tip>Si tienes una tarjeta gráfica NVIDIA puedes activar la aceleración CUDA en el gestor de modelos (icono del cubo). En Mac con chip Apple la aceleración Metal ya viene activada.</Tip>
         <H>Instalar y usar en un disco externo</H>
         <Steps
           items={[
             <>Al instalar con <b>Xtraker-Setup.exe</b>, en la pantalla «Carpeta de instalación» elige tu disco externo, por ejemplo <span className="font-mono">E:\Xtraker</span>.</>,
-            <>O bien descomprime <b>Xtraker-Windows.zip</b> en el disco externo y abre <span className="font-mono">Xtraker.exe</span>.</>,
+            <>O bien descomprime <b>Xtraker-Windows.zip</b> en el disco externo y abre <span className="font-mono">Xtraker.exe</span> (no necesita instalación).</>,
             <>Cuando Xtraker se abre desde un disco externo guarda modelos, motor y sesiones en la carpeta <span className="font-mono">XtrakerData</span> junto a la app. El disco principal queda libre.</>,
           ]}
         />
@@ -66,8 +66,8 @@ const SECTIONS: Section[] = [
         <List
           items={[
             <><b>Rápido</b>: voz, batería, bajo y otros. Ideal para probar.</>,
-            <><b>Equilibrado</b>: voz muy limpia más batería, bajo, guitarra, piano y otros.</>,
-            <><b>Estudio</b>: la máxima calidad. Además separa voz principal y coros, y la batería en kick, snare, toms y platos. Es el más lento.</>,
+            <><b>Equilibrado</b> (recomendado): voz muy limpia más batería, bajo, guitarra, piano y otros.</>,
+            <><b>Estudio</b>: la máxima calidad. Además separa voz principal y coros, y la batería en kick, snare, toms y platos. Es el más lento y la primera vez descarga ~2 GB de modelos extra.</>,
           ]}
         />
         <H>Limpieza de voz (opcional)</H>

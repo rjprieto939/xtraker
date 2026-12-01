@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import unquote, urljoin
 
-from .paths import app_data_dir
+from .paths import app_data_dir, bundled_dir
 
 TORCH_VERSION = os.environ.get("XTRAKER_TORCH_VERSION", "2.15.0")
 CUDA_CANDIDATES = ["cu132", "cu130", "cu129", "cu128", "cu126"]
@@ -128,9 +128,21 @@ def activate() -> str | None:
             _install_torchvision_stub()
 
 
+def bundled_runtime() -> str | None:
+    b = bundled_dir()
+    if not b:
+        return None
+    found = sorted((b / "runtime").glob("torch-*"))
+    return str(found[-1]) if found and (found[-1] / "torch").is_dir() else None
+
+
 def _activate() -> str | None:
     override = os.environ.get("XTRAKER_TORCH_PATH")
-    folder = override or _state().get("path")
+    managed = _state().get("path")
+    if managed and not Path(managed).exists():
+        managed = None
+    # a runtime the user installed later (e.g. CUDA) wins over the CPU one shipped in the installer
+    folder = override or managed or bundled_runtime()
     if folder and Path(folder).exists():
         if not any(isinstance(f, _TorchFinder) for f in sys.meta_path):
             sys.meta_path.insert(0, _TorchFinder(folder))
@@ -148,11 +160,15 @@ def status() -> dict:
     st = _state()
     frozen = bool(getattr(sys, "frozen", False))
     ok = torch_available()
+    managed = bool(st.get("path")) and Path(st.get("path", "")).exists()
+    bundled = bundled_runtime()
+    variant = st.get("variant") if managed else (Path(bundled).name.split("-")[-1] if bundled else ("system" if ok else None))
     return {
         "installed": ok,
-        "managed": bool(st.get("path")),
-        "variant": st.get("variant") or ("system" if ok else None),
-        "version": st.get("version"),
+        "managed": managed,
+        "bundled": bool(bundled) and not managed,
+        "variant": variant,
+        "version": st.get("version") if managed else (TORCH_VERSION if bundled else None),
         "nvidia": has_nvidia(),
         "frozen": frozen,
         "wantedVersion": TORCH_VERSION,

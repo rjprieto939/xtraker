@@ -2,7 +2,7 @@
   "name": "xtraker",
   "productName": "Xtraker",
   "version": "0.1.0",
-  "description": "Xtraker Studio DAW: separación de stems con IA y edición espectral por notas, 100% local.",
+  "description": "Xtraker Studio DAW: separaci\u00f3n de stems con IA y edici\u00f3n espectral por notas, 100% local.",
   "author": "Xtraker",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,7 @@
     "test": "vitest run",
     "icons": "python scripts/make_icons.py",
     "dist": "npm run build && electron-builder --publish never",
-    "dist:win": "npm run build && electron-builder --win nsis portable --publish never",
+    "dist:win": "npm run build && electron-builder --win nsis zip --publish never",
     "dist:mac": "npm run build && electron-builder --mac dmg --publish never"
   },
   "dependencies": {
@@ -48,7 +48,7 @@
   "build": {
     "appId": "com.xtraker.studio",
     "productName": "Xtraker",
-    "copyright": "Xtraker — software libre",
+    "copyright": "Xtraker \u2014 software libre",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -66,6 +66,13 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "bundled",
+        "to": "bundled",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "asar": true,
@@ -75,12 +82,6 @@
       "target": [
         {
           "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
           "arch": [
             "x64"
           ]
@@ -109,9 +110,6 @@
       "deleteAppDataOnUninstall": false,
       "warningsAsErrors": false
     },
-    "portable": {
-      "artifactName": "Xtraker-Portable.${ext}"
-    },
     "mac": {
       "icon": "build/icon.icns",
       "category": "public.app-category.music",
@@ -127,7 +125,7 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Xtraker usa el micrófono para grabar voz o instrumentos y convertirlos en notas editables."
+        "NSMicrophoneUsageDescription": "Xtraker usa el micr\u00f3fono para grabar voz o instrumentos y convertirlos en notas editables."
       }
     },
     "dmg": {
