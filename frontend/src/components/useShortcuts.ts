@@ -15,6 +15,8 @@ export function useShortcuts() {
       const el = e.target as HTMLElement;
       if (el && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA") && (el as HTMLInputElement).type !== "range") return;
       const s = useStore.getState();
+      if (e.key === "F1") return void (e.preventDefault(), s.setDialog("help", s.dialogs.help ? false : "inicio"));
+      if (s.dialogs.help) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (mod && k === "z" && !e.shiftKey) return void (e.preventDefault(), s.undo());

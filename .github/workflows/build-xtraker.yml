@@ -29,10 +29,11 @@ jobs:
         include:
           - name: Windows x64
             os: windows-latest
-            builder_args: --win nsis portable --x64
+            builder_args: --win nsis portable zip --x64
             artifacts: |
               release/Xtraker-Setup.exe
               release/Xtraker-Portable.exe
+              release/Xtraker-Windows.zip
           - name: macOS Apple Silicon
             os: macos-latest
             builder_args: --mac dmg --arm64
@@ -96,6 +97,9 @@ jobs:
         run: |
           if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
 
+      - name: Stamp build version (shown in the app)
+        run: npm version "$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${{ github.run_number }}" --no-git-tag-version --allow-same-version
+
       - name: Build Electron app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -130,12 +134,12 @@ jobs:
       - name: Compute release tag
         id: tag
         run: |
-          VERSION=$(node -p "require('./package.json').version")
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=v${VERSION}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "tag=v${BASE}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: softprops/action-gh-release@v2
@@ -152,8 +156,11 @@ jobs:
             | Sistema | Archivo |
             |---|---|
             | Windows 10/11 x64 (instalador) | `Xtraker-Setup.exe` |
-            | Windows 10/11 x64 (portable) | `Xtraker-Portable.exe` |
+            | Windows 10/11 x64 (portable, un solo archivo) | `Xtraker-Portable.exe` |
+            | Windows 10/11 x64 (carpeta ZIP, ideal para disco externo) | `Xtraker-Windows.zip` |
             | macOS Apple Silicon | `Xtraker.dmg` |
+
+            **Disco externo:** al instalar elige una carpeta en el disco externo (o descomprime el ZIP allí). Xtraker guardará modelos, motor y sesiones en `XtrakerData` junto a la app, sin usar el disco principal. El instalador crea el icono en el escritorio. Manual completo dentro de la app con **F1**.
 
             En el primer arranque Xtraker descarga el motor PyTorch (CPU, CUDA si hay GPU NVIDIA, o Metal en Mac) y los modelos de IA elegidos.
             macOS: la app no está firmada por Apple; tras copiarla a Aplicaciones ejecuta `xattr -cr /Applications/Xtraker.app` la primera vez.

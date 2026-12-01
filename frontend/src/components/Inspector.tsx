@@ -170,7 +170,8 @@ function ProjectInfo() {
         <div><b className="text-text">V</b> seleccionar · <b className="text-text">L</b> lazo · <b className="text-text">B</b> dibujar</div>
         <div><b className="text-text">P</b> lápiz de tono · <b className="text-text">G</b> curva de ganancia</div>
         <div><b className="text-text">E</b> borrador espectral (Alt = sanar, Shift = atenuar)</div>
-        <div><b className="text-text">S</b> dividir · <b className="text-text">J</b> unir · <b className="text-text">Espacio</b> play</div>
+        <div><b className="text-text">C</b> tijera · <b className="text-text">S</b> dividir en cursor · <b className="text-text">J</b> unir</div>
+        <div><b className="text-text">Espacio</b> play · <b className="text-text">F1</b> manual completo</div>
         <div><b className="text-text">↑/↓</b> semitono · <b className="text-text">Shift+↑/↓</b> octava</div>
         <div><b className="text-text">Ctrl+rueda</b> zoom tiempo · <b className="text-text">Alt+rueda</b> zoom tono</div>
         <div>Arrastra sobre el teclado para seleccionar por rango de tono.</div>

@@ -3,8 +3,10 @@ import {
   Box,
   Brush,
   Eraser,
+  CircleHelp,
   FolderOpen,
   Gauge,
+  HardDrive,
   Lasso,
   ListMusic,
   MousePointer2,
@@ -26,12 +28,13 @@ import { barBeat, beatTimes, formatTime, type Division } from "../lib/grid";
 import type { Tool } from "../lib/types";
 import { useStore } from "../store/project";
 import { togglePlay } from "./editing";
+import { useAppInfo } from "../lib/appInfo";
 import Logo from "./Logo";
 
 const TOOLS: { id: Tool; icon: React.ReactNode; label: string; key: string }[] = [
   { id: "select", icon: <MousePointer2 size={15} />, label: "Seleccionar", key: "V" },
   { id: "lasso", icon: <Lasso size={15} />, label: "Lazo", key: "L" },
-  { id: "split", icon: <Scissors size={15} />, label: "Dividir", key: "S" },
+  { id: "split", icon: <Scissors size={15} />, label: "Dividir", key: "C" },
   { id: "draw", icon: <Brush size={15} />, label: "Dibujar nota", key: "B" },
   { id: "pitch", icon: <PencilLine size={15} />, label: "Lápiz de tono / vibrato", key: "P" },
   { id: "gain", icon: <TrendingUp size={15} />, label: "Curva de ganancia", key: "G" },
@@ -43,12 +46,18 @@ const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform
 export default function TopBar() {
   const s = useStore();
   const p = s.project;
+  const info = useAppInfo();
   const beats = p ? beatTimes(p.duration, p.analysis?.tempo.tempoMap ?? [[0, 120]], p.analysis?.tempo.beats) : [];
   return (
     <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3" style={{ WebkitAppRegion: "drag" } as any}>
       <div className={`flex items-center gap-2 ${isMac ? "pl-[68px]" : ""}`} style={{ WebkitAppRegion: "no-drag" } as any}>
         <Logo size={22} />
         <span className="text-[14px] font-bold tracking-wide">Xtraker</span>
+        {info && (
+          <button className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-muted hover:text-text" title="Acerca de Xtraker" onClick={() => s.setDialog("help", "acerca")}>
+            v{info.version}
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-1" style={{ WebkitAppRegion: "no-drag" } as any}>
         <IconButton title="Abrir audio y separar" onClick={() => s.setDialog("separate", true)}><AudioWaveform size={15} /></IconButton>
@@ -58,6 +67,7 @@ export default function TopBar() {
         <IconButton title="Cola por lotes" onClick={() => s.setDialog("batch", true)}><ListMusic size={15} /></IconButton>
         <IconButton title="Grabar" onClick={() => s.setDialog("record", true)}><Mic size={15} /></IconButton>
         <IconButton title="Modelos de IA" onClick={() => s.setDialog("models", true)}><Box size={15} /></IconButton>
+        <IconButton title="Almacenamiento y disco externo" onClick={() => s.setDialog("storage", true)}><HardDrive size={15} /></IconButton>
       </div>
       <Divider />
       <div className="flex items-center gap-0.5" style={{ WebkitAppRegion: "no-drag" } as any}>
@@ -122,6 +132,9 @@ export default function TopBar() {
         </select>
         <IconButton title="Espectrograma de la capa activa" onClick={() => s.set("showSpectrogram", !s.showSpectrogram)} active={s.showSpectrogram}>
           <Gauge size={15} />
+        </IconButton>
+        <IconButton title="Manual de instrucciones (F1)" onClick={() => s.setDialog("help", "inicio")}>
+          <CircleHelp size={16} />
         </IconButton>
       </div>
     </div>

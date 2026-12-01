@@ -47,7 +47,7 @@ export interface StoreState {
   jobs: Job[];
   toasts: Toast[];
   dirtyLayers: Record<string, number>; // layerId -> edit version
-  dialogs: { models: boolean; separate: boolean; export: boolean; batch: boolean; record: boolean; fx: string | null };
+  dialogs: { models: boolean; separate: boolean; export: boolean; batch: boolean; record: boolean; fx: string | null; help: string | false; storage: boolean };
 
   setProject(p: ProjectState | null): void;
   setAnalysis(a: Analysis): void;
@@ -104,7 +104,7 @@ export const useStore = create<StoreState>((set, get) => ({
   jobs: [],
   toasts: [],
   dirtyLayers: {},
-  dialogs: { models: false, separate: false, export: false, batch: false, record: false, fx: null },
+  dialogs: { models: false, separate: false, export: false, batch: false, record: false, fx: null, help: false, storage: false },
 
   setProject: (p) =>
     set({ project: p, selection: [], past: [], future: [], activeLayerId: p?.layers[0]?.id ?? null, position: 0, dirtyLayers: {} }),

@@ -8,6 +8,8 @@ import { StatusBar, Toasts, Welcome } from "./components/Chrome";
 import { BatchDialog, ExportDialog, ModelManager, RecordDialog, SeparateDialog } from "./components/Dialogs";
 import FxRackDialog from "./components/FxRack";
 import Inspector from "./components/Inspector";
+import Manual from "./components/Manual";
+import StorageDialog from "./components/StorageDialog";
 import LayersPanel from "./components/LayersPanel";
 import NoteCanvas from "./components/NoteCanvas";
 import PianoKeys from "./components/PianoKeys";
@@ -88,6 +90,8 @@ export default function App() {
       <BatchDialog />
       <RecordDialog />
       <FxRackDialog />
+      <StorageDialog />
+      <Manual />
       <Toasts />
     </div>
   );

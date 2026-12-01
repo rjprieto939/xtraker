@@ -14,7 +14,8 @@ Cada push a `main` compila automáticamente en GitHub Actions y publica en **Rel
 | Sistema | Archivo |
 |---|---|
 | Windows 10/11 x64 — instalador | `Xtraker-Setup.exe` |
-| Windows 10/11 x64 — portable | `Xtraker-Portable.exe` |
+| Windows 10/11 x64 — portable (un archivo) | `Xtraker-Portable.exe` |
+| Windows 10/11 x64 — carpeta ZIP (ideal para disco externo) | `Xtraker-Windows.zip` |
 | macOS Apple Silicon | `Xtraker.dmg` |
 
 En el primer arranque Xtraker descarga (una sola vez, verificado por SHA-256):
@@ -22,6 +23,18 @@ En el primer arranque Xtraker descarga (una sola vez, verificado por SHA-256):
 1. **Motor PyTorch** para tu equipo: CUDA si detecta una GPU NVIDIA, Metal (MPS) en Apple Silicon o CPU.
 2. **Modelos de IA** del preset elegido, en `%APPDATA%\Xtraker\models` (Windows) o
    `~/Library/Application Support/Xtraker/models` (macOS).
+
+### Instalar en un disco externo
+
+Al instalar con `Xtraker-Setup.exe`, en «Carpeta de instalación» elige el disco externo (p. ej. `E:\Xtraker`),
+o descomprime `Xtraker-Windows.zip` allí. Cuando Xtraker se ejecuta desde un disco que no es el del sistema,
+guarda modelos, PyTorch, sesiones y caché en `XtrakerData` junto a la app, sin ocupar el disco principal.
+En **Almacenamiento** (icono del disco) puedes ver el espacio usado, mover los datos a otro disco o crear el
+icono del escritorio (el instalador ya lo crea). La versión aparece en la barra superior y en *Acerca de*;
+el **manual de instrucciones** se abre con **F1** o con el botón «?».
+
+> El `.exe` portable se descomprime temporalmente en el disco del sistema cada vez que se abre; para usar
+> un disco externo sin tocar el principal, usa el instalador o el ZIP.
 
 > macOS: la app no está firmada por Apple. Tras copiarla a *Aplicaciones* ejecuta una vez
 > `xattr -cr /Applications/Xtraker.app`.

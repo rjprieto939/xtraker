@@ -1,4 +1,5 @@
-import { AudioWaveform, Box, FolderOpen, ListMusic, Mic, X } from "lucide-react";
+import { AudioWaveform, BookOpen, Box, FolderOpen, HardDrive, ListMusic, Mic, X } from "lucide-react";
+import { useAppInfo } from "../lib/appInfo";
 import { useEffect, useState } from "react";
 import { openProject } from "../lib/actions";
 import { api } from "../lib/api";
@@ -11,6 +12,7 @@ export function StatusBar() {
   const sel = useStore((s) => s.selection.length);
   const [engine, setEngine] = useState<{ device: string; name: string; version: string } | null>(null);
   const [offline, setOffline] = useState(false);
+  const info = useAppInfo();
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -32,6 +34,7 @@ export function StatusBar() {
   }, []);
   return (
     <div className="flex h-7 shrink-0 items-center gap-4 border-t border-line bg-panel px-3 text-[11px] text-muted">
+      <span className="font-mono">Xtraker v{info?.version ?? "…"}</span>
       <span className="flex items-center gap-1.5">
         <span className={`h-2 w-2 rounded-full ${offline ? "bg-accent2" : engine ? "bg-[#7CDB6A]" : "bg-[#FFB547]"}`} />
         {offline ? "Motor desconectado" : engine ? `Motor ${engine.version} · ${engine.device.toUpperCase()} · ${engine.name}` : "Iniciando motor…"}
@@ -82,6 +85,7 @@ export function Toasts() {
 
 export function Welcome() {
   const setDialog = useStore((s) => s.setDialog);
+  const info = useAppInfo();
   const jobs = useStore((s) => s.jobs);
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => {
@@ -96,6 +100,7 @@ export function Welcome() {
       <div className="flex flex-col items-center gap-3">
         <Logo size={84} />
         <div className="text-[30px] font-bold tracking-tight">Xtraker</div>
+        <div className="font-mono text-[12px] text-muted">Versión {info?.version ?? "…"}</div>
         <div className="text-muted">Separación de stems con IA y edición espectral por notas · 100% local y gratuita</div>
       </div>
       {sep ? (
@@ -113,6 +118,16 @@ export function Welcome() {
           <Card icon={<FolderOpen size={22} />} title="Abrir proyecto" sub="Archivo .xtrk" onClick={() => void openProject()} />
           <Card icon={<Mic size={22} />} title="Grabar" sub="Voz o instrumento a notas" onClick={() => setDialog("record", true)} />
           <Card icon={<ListMusic size={22} />} title="Cola por lotes" sub="Procesar carpetas enteras" onClick={() => setDialog("batch", true)} />
+        </div>
+      )}
+      {!sep && (
+        <div className="flex gap-2">
+          <button className="btn" onClick={() => setDialog("help", "inicio")}>
+            <BookOpen size={14} /> Manual de instrucciones (F1)
+          </button>
+          <button className="btn" onClick={() => setDialog("storage", true)}>
+            <HardDrive size={14} /> Almacenamiento{info?.external ? " · disco externo" : ""}
+          </button>
         </div>
       )}
       {ready === false && !sep && (

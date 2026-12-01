@@ -3,16 +3,28 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { EngineClient } from "./engine";
+import { moveData, onExternalDrive, resolveDataLocation, usage, writeSettings } from "./storage";
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const appRoot = path.join(__dirname, "..");
 let win: BrowserWindow | null = null;
+
+// All heavy data (models, PyTorch, sessions, browser cache) goes to one folder, which is next to the
+// app when it runs from an external drive or as the portable build. Must run before app "ready".
+const dataLoc = resolveDataLocation();
+fs.mkdirSync(dataLoc.dir, { recursive: true });
+app.setPath("userData", path.join(dataLoc.dir, "app"));
+process.env.XTRAKER_DATA_DIR = dataLoc.dir;
 const engine = new EngineClient(process.resourcesPath, appRoot, app.isPackaged);
 
 function sessionsDir() {
-  const d = path.join(app.getPath("userData"), "sessions");
+  const d = path.join(dataLoc.dir, "sessions");
   fs.mkdirSync(d, { recursive: true });
   return d;
+}
+
+function launcherPath(): string {
+  return process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe");
 }
 
 function createWindow() {
@@ -23,7 +35,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: "#0F1014",
-    title: "Xtraker",
+    title: `Xtraker ${app.getVersion()}`,
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     icon: path.join(appRoot, "build", "icon.png"),
     webPreferences: {
@@ -34,6 +46,7 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+  win.on("page-title-updated", (e) => e.preventDefault());
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   if (isDev) win.loadURL(process.env.VITE_DEV_SERVER_URL!);
   else win.loadFile(path.join(appRoot, "dist", "index.html"));
@@ -117,8 +130,52 @@ ipcMain.handle("app:info", () => ({
   platform: process.platform,
   arch: process.arch,
   cpus: os.cpus().length,
+  electron: process.versions.electron,
   userData: app.getPath("userData"),
+  dataDir: dataLoc.dir,
+  dataMode: dataLoc.mode,
+  appDir: dataLoc.appDir,
+  external: onExternalDrive(dataLoc.appDir),
+  portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
 }));
+
+ipcMain.handle("storage:usage", () => usage(dataLoc.dir));
+ipcMain.handle("storage:open", () => shell.openPath(dataLoc.dir));
+ipcMain.handle("storage:clearSessions", async () => {
+  await fs.promises.rm(path.join(dataLoc.dir, "sessions"), { recursive: true, force: true });
+  return usage(dataLoc.dir);
+});
+/** Move models/runtime/sessions to a new folder, remember it and restart the app. */
+ipcMain.handle("storage:move", async (_e, target: string) => {
+  const dest = path.basename(target).toLowerCase() === "xtrakerdata" ? target : path.join(target, "XtrakerData");
+  if (path.resolve(dest) === path.resolve(dataLoc.dir)) return { ok: true, dir: dest, restarted: false };
+  engine.stop();
+  await new Promise((r) => setTimeout(r, 800));
+  await moveData(dataLoc.dir, dest, (m) => win?.webContents.send("storage:progress", m));
+  writeSettings({ dataDir: dest });
+  app.relaunch();
+  setTimeout(() => app.exit(0), 300);
+  return { ok: true, dir: dest, restarted: true };
+});
+ipcMain.handle("storage:reset", () => {
+  writeSettings({ dataDir: null });
+  return true;
+});
+
+/** Desktop shortcut (Windows). The installer creates one too; this covers the portable / ZIP builds. */
+ipcMain.handle("shortcut:desktop", () => {
+  if (process.platform !== "win32") return { ok: false, reason: "Solo disponible en Windows" };
+  const lnk = path.join(app.getPath("desktop"), "Xtraker.lnk");
+  const target = launcherPath();
+  const ok = shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "replace" : "create", {
+    target,
+    cwd: path.dirname(target),
+    icon: target,
+    iconIndex: 0,
+    description: `Xtraker ${app.getVersion()}`,
+  });
+  return { ok, path: lnk };
+});
 
 app.whenReady().then(() => {
   createWindow();

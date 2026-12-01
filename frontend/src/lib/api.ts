@@ -24,7 +24,39 @@ export interface XtrakerBridge {
   };
   session: { create(name: string): Promise<string> };
   shell: { show(p: string): Promise<void> };
-  app: { info(): Promise<{ version: string; platform: string; arch: string; cpus: number; userData: string }> };
+  app: { info(): Promise<AppInfo> };
+  storage: {
+    usage(): Promise<StorageUsage>;
+    open(): Promise<string>;
+    clearSessions(): Promise<StorageUsage>;
+    move(target: string): Promise<{ ok: boolean; dir: string; restarted: boolean }>;
+    reset(): Promise<boolean>;
+    onProgress(fn: (m: string) => void): () => void;
+  };
+  shortcut: { desktop(): Promise<{ ok: boolean; path?: string; reason?: string }> };
+}
+
+export interface AppInfo {
+  version: string;
+  platform: string;
+  arch: string;
+  cpus: number;
+  electron: string;
+  userData: string;
+  dataDir: string;
+  dataMode: "env" | "custom" | "portable" | "external" | "default";
+  appDir: string;
+  external: boolean;
+  portable: boolean;
+}
+
+export interface StorageUsage {
+  models: number;
+  runtime: number;
+  sessions: number;
+  app: number;
+  total: number;
+  free: number | null;
 }
 
 declare global {
@@ -44,6 +76,8 @@ export const api: XtrakerBridge =
     session: { create: missing },
     shell: { show: missing },
     app: { info: missing },
+    storage: { usage: missing, open: missing, clearSessions: missing, move: missing, reset: missing, onProgress: () => () => {} },
+    shortcut: { desktop: missing },
   } as unknown as XtrakerBridge);
 
 export function joinPath(dir: string, name: string): string {

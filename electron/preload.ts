@@ -53,6 +53,19 @@ const api = {
   session: { create: (name: string): Promise<string> => ipcRenderer.invoke("session:new", name) },
   shell: { show: (p: string) => ipcRenderer.invoke("shell:show", p) },
   app: { info: () => ipcRenderer.invoke("app:info") },
+  storage: {
+    usage: () => ipcRenderer.invoke("storage:usage"),
+    open: () => ipcRenderer.invoke("storage:open"),
+    clearSessions: () => ipcRenderer.invoke("storage:clearSessions"),
+    move: (target: string) => ipcRenderer.invoke("storage:move", target),
+    reset: () => ipcRenderer.invoke("storage:reset"),
+    onProgress: (fn: (m: string) => void) => {
+      const h = (_e: unknown, m: string) => fn(m);
+      ipcRenderer.on("storage:progress", h);
+      return () => ipcRenderer.removeListener("storage:progress", h);
+    },
+  },
+  shortcut: { desktop: () => ipcRenderer.invoke("shortcut:desktop") },
 };
 
 contextBridge.exposeInMainWorld("xtraker", api);
