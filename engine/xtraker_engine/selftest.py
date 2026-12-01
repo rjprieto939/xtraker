@@ -2,6 +2,7 @@
 Checks that every native dependency is bundled and works (no model download needed)."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import time
@@ -37,12 +38,32 @@ def run() -> int:
         return f"torch {torch.__version__} from {torch.__file__}"
 
     def c_separator():
-        import logging
+        # full (non info-only) initialisation, with no ffmpeg reachable, exactly like a user's PC
+        from .models import make_separator
 
-        from audio_separator.separator import Separator
+        old = os.environ.get("PATH", "")
+        os.environ["PATH"] = tempfile.mkdtemp()
+        try:
+            make_separator()
+        finally:
+            os.environ["PATH"] = old
+        return "audio-separator ok (sin ffmpeg)"
 
-        Separator(info_only=True, log_level=logging.ERROR)
-        return "audio-separator ok"
+    def c_download_and_separate():
+        if os.environ.get("XTRAKER_SELFTEST_DOWNLOAD") != "1":
+            return "omitido"
+        from . import models
+        from .separation import _Runner
+
+        old = os.environ.get("PATH", "")
+        os.environ["PATH"] = tempfile.mkdtemp()
+        try:
+            models.download(["htdemucs_6s"])
+            out = _Runner(None, None).run("htdemucs_6s", stereo[:, : sr * 3] if stereo.shape[1] >= sr * 3 else stereo, sr)
+        finally:
+            os.environ["PATH"] = old
+        assert {"guitar", "piano", "bass"} <= set(out), out.keys()
+        return f"modelo descargado y separado: {sorted(out)}"
 
     def c_world():
         from .pitch import f0_track
@@ -86,7 +107,7 @@ def run() -> int:
                         str(Path(tempfile.mkdtemp()) / "x.mid"))
         return Path(p).stat().st_size
 
-    for name, fn in [("torch", c_torch), ("audio-separator", c_separator), ("WORLD", c_world),
+    for name, fn in [("torch", c_torch), ("audio-separator", c_separator), ("descarga+separación", c_download_and_separate), ("WORLD", c_world),
                      ("RubberBand", c_rubberband), ("BasicPitch", c_basic_pitch), ("analysis", c_analysis),
                      ("audio io", c_io), ("midi", c_midi)]:
         check(name, fn)

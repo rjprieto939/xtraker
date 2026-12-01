@@ -113,6 +113,10 @@ def list_models() -> dict:
 def make_separator(output_dir: str | None = None, **kwargs):
     from audio_separator.separator import Separator
 
+    # audio-separator insists on an `ffmpeg` executable (it only uses it for writing files through
+    # pydub). Xtraker reads/writes audio itself and runs models via separate_numpy, so ffmpeg is
+    # never needed - and it is not installed on most Windows machines.
+    Separator.check_ffmpeg_installed = lambda self: None
     return Separator(model_file_dir=str(models_dir()), output_dir=output_dir or str(models_dir()),
                      log_level=logging.WARNING, **kwargs)
 

@@ -94,6 +94,7 @@ jobs:
         env:
           XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data
           XTRAKER_FORCE_CPU: "1"
+          XTRAKER_SELFTEST_DOWNLOAD: "1"
         run: |
           if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
 

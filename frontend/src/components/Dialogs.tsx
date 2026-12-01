@@ -48,6 +48,7 @@ export function ModelManager() {
   const setDialog = useStore((s) => s.setDialog);
   const { list, err, refresh } = useModels(open);
   const [progress, setProgress] = useState<{ pct: number; label: string } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   if (!open) return null;
   const installRuntime = async (variant: string) => {
     try {
@@ -57,7 +58,7 @@ export function ModelManager() {
       );
       useStore.getState().toast("success", "Motor PyTorch instalado.");
     } catch (e) {
-      useStore.getState().toast("error", `PyTorch: ${errText(e)}`);
+      setFailure(`No se pudo instalar PyTorch: ${errText(e)}`);
     } finally {
       setProgress(null);
       void refresh();
@@ -65,13 +66,14 @@ export function ModelManager() {
   };
   const download = async (keys: string[]) => {
     try {
+      setFailure(null);
       setProgress({ pct: 0, label: "Preparando…" });
       await api.engine.call("models.download", { keys }, (d) =>
         setProgress({ pct: d.pct ?? 0, label: `${d.model ?? ""}${d.total ? ` · ${(d.bytes / 1e6).toFixed(0)} / ${(d.total / 1e6).toFixed(0)} MB` : ""}` }),
       );
       useStore.getState().toast("success", "Modelos instalados.");
     } catch (e) {
-      useStore.getState().toast("error", `Descarga fallida: ${errText(e)}`);
+      setFailure(`La descarga falló: ${errText(e)}`);
     } finally {
       setProgress(null);
       void refresh();
@@ -79,7 +81,14 @@ export function ModelManager() {
   };
   return (
     <Modal title="Gestor de modelos de IA" onClose={() => setDialog("models", false)} width={640}>
-      {err && <div className="mb-3 rounded-md border border-accent2/40 bg-accent2/10 p-2 text-accent2">{err}</div>}
+      {(err || failure) && (
+        <div className="mb-3 rounded-md border border-accent2/40 bg-accent2/10 p-2 text-[12px] break-words text-accent2 select-text">
+          {failure ?? err}
+          <div className="mt-1 text-[11px] text-muted">
+            Comprueba la conexión a internet y que el antivirus o firewall permitan a Xtraker acceder a github.com y pypi.org. Luego pulsa de nuevo «Descargar».
+          </div>
+        </div>
+      )}
       <p className="mb-3 text-[12px] text-muted">
         Los pesos se descargan una sola vez desde los repositorios públicos de modelos (verificados con SHA-256) y se guardan en{" "}
         <span className="font-mono text-text">{list?.dir ?? "…"}</span>. Todo el procesamiento ocurre en tu equipo.
