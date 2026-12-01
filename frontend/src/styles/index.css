@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0f1014;
+  --color-panel: #181a20;
+  --color-panel2: #1f222a;
+  --color-line: #2a2e38;
+  --color-muted: #8a90a2;
+  --color-text: #e6e8ee;
+  --color-accent: #00d1ff;
+  --color-accent2: #ff5c8a;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  user-select: none;
+  overflow: hidden;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2e38 transparent;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-[12px] text-text transition-colors hover:border-[#3a404d] hover:bg-[#262a33] disabled:cursor-not-allowed disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn border-accent/60 bg-accent/15 text-accent hover:bg-accent/25;
+}
+@utility btn-ghost {
+  @apply inline-flex items-center justify-center rounded-md px-2 py-1 text-muted hover:bg-panel2 hover:text-text;
+}
+@utility tool-active {
+  @apply bg-accent/20 text-accent ring-1 ring-accent/50;
+}
+@utility panel-title {
+  @apply px-3 py-2 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase;
+}
+@utility field {
+  @apply rounded-md border border-line bg-bg px-2 py-1 text-text outline-none focus:border-accent/60;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: #2a2e38;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid #0f1014;
+  cursor: pointer;
+}

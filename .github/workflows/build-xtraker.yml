@@ -1,0 +1,154 @@
+name: Build Xtraker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "22"
+  TORCH_VERSION: "2.15.0"
+  BASIC_PITCH_VERSION: "0.4.0"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            builder_args: --win nsis portable --x64
+            artifacts: |
+              release/Xtraker-Setup.exe
+              release/Xtraker-Portable.exe
+          - name: macOS Apple Silicon
+            os: macos-latest
+            builder_args: --mac dmg --arm64
+            artifacts: |
+              release/Xtraker.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: engine/requirements*.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # ------------------------------------------------------------------ engine
+      - name: Install engine dependencies
+        run: |
+          python -m pip install --upgrade pip wheel
+          # CPU PyTorch only for the test run; the shipped app downloads CPU/CUDA/MPS on first start
+          pip install "torch==${TORCH_VERSION}"
+          pip install -r engine/requirements.txt -r engine/requirements-dev.txt
+          pip install --no-deps "basic-pitch==${BASIC_PITCH_VERSION}"
+          pip install pillow
+
+      - name: Generate icons (.png / .ico / .icns)
+        run: python scripts/make_icons.py
+
+      - name: Engine tests (pytest)
+        working-directory: engine
+        run: python -m pytest -q -W ignore
+
+      # ------------------------------------------------------------------ frontend
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: UI tests (vitest) and typecheck
+        run: |
+          npm test
+          npm run typecheck
+
+      # ------------------------------------------------------------------ package
+      - name: Freeze engine (PyInstaller)
+        working-directory: engine
+        run: pyinstaller --noconfirm --clean --log-level WARN xtraker-engine.spec
+
+      - name: Self-test frozen engine (downloads the PyTorch runtime like a user's first start)
+        working-directory: engine/dist/xtraker-engine
+        env:
+          XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data
+          XTRAKER_FORCE_CPU: "1"
+        run: |
+          if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
+
+      - name: Build Electron app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm run build
+          npx electron-builder ${{ matrix.builder_args }} --publish never
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xtraker-${{ runner.os }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+      - name: Compute release tag
+        id: tag
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v${VERSION}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Xtraker ${{ steps.tag.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.tag.outputs.prerelease }}
+          make_latest: true
+          files: dist-release/*
+          body: |
+            **Xtraker Studio DAW** — separación de stems con IA y edición espectral por notas, 100% local.
+
+            | Sistema | Archivo |
+            |---|---|
+            | Windows 10/11 x64 (instalador) | `Xtraker-Setup.exe` |
+            | Windows 10/11 x64 (portable) | `Xtraker-Portable.exe` |
+            | macOS Apple Silicon | `Xtraker.dmg` |
+
+            En el primer arranque Xtraker descarga el motor PyTorch (CPU, CUDA si hay GPU NVIDIA, o Metal en Mac) y los modelos de IA elegidos.
+            macOS: la app no está firmada por Apple; tras copiarla a Aplicaciones ejecuta `xattr -cr /Applications/Xtraker.app` la primera vez.

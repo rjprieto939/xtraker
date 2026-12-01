@@ -1,0 +1,97 @@
+"""Smoke test runnable on the frozen executable: `xtraker-engine --selftest`.
+Checks that every native dependency is bundled and works (no model download needed)."""
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+import numpy as np
+
+
+def run() -> int:
+    sr = 44100
+    t = np.arange(sr) / sr
+    tone = sum((0.3 / k) * np.sin(2 * np.pi * 220 * k * t) for k in range(1, 8)).astype(np.float32)
+    stereo = np.stack([tone, tone])
+    checks = []
+
+    def check(name, fn):
+        t0 = time.time()
+        try:
+            info = fn()
+            checks.append((name, True, f"{info} ({time.time() - t0:.1f}s)"))
+        except Exception:  # noqa: BLE001
+            checks.append((name, False, traceback.format_exc()))
+
+    def c_torch():
+        from . import runtime
+
+        runtime.ensure(lambda d: None)
+        import torch
+
+        x = torch.randn(256, 256)
+        assert torch.isfinite(x @ x).all()
+        return f"torch {torch.__version__} from {torch.__file__}"
+
+    def c_separator():
+        import logging
+
+        from audio_separator.separator import Separator
+
+        Separator(info_only=True, log_level=logging.ERROR)
+        return "audio-separator ok"
+
+    def c_world():
+        from .pitch import f0_track
+
+        f0 = f0_track(stereo, sr)
+        med = float(np.median(f0[f0 > 0]))
+        assert abs(med - 220) < 3, med
+        return f"f0={med:.1f}Hz"
+
+    def c_rubberband():
+        from .synthesis import _rubberband
+
+        y = _rubberband(stereo, sr, 2.0, 1.0)
+        return f"rubberband out={y.shape}"
+
+    def c_basic_pitch():
+        from .pitch import detect_polyphonic
+
+        notes = detect_polyphonic(stereo, sr)
+        return f"basic-pitch notes={len(notes)}"
+
+    def c_analysis():
+        from .analysis import detect_key
+
+        return detect_key(stereo, sr)["name"]
+
+    def c_io():
+        from .audio_io import load_audio, save_audio
+
+        d = Path(tempfile.mkdtemp())
+        for fmt in ("wav", "flac", "mp3"):
+            p = save_audio(d / f"x.{fmt}", stereo, sr, fmt)
+            load_audio(p)
+        return "wav/flac/mp3 ok"
+
+    def c_midi():
+        from .export import export_midi
+
+        p = export_midi([{"id": "v", "name": "v", "kind": "mono",
+                          "notes": [{"start": 0, "end": 0.5, "pitch": 57.0, "curve": [57.0] * 100}]}],
+                        str(Path(tempfile.mkdtemp()) / "x.mid"))
+        return Path(p).stat().st_size
+
+    for name, fn in [("torch", c_torch), ("audio-separator", c_separator), ("WORLD", c_world),
+                     ("RubberBand", c_rubberband), ("BasicPitch", c_basic_pitch), ("analysis", c_analysis),
+                     ("audio io", c_io), ("midi", c_midi)]:
+        check(name, fn)
+    ok = all(c[1] for c in checks)
+    for name, good, info in checks:
+        print(f"[{'OK' if good else 'FAIL'}] {name}: {info}", file=sys.stderr if not good else sys.stdout)
+    print("SELFTEST", "PASSED" if ok else "FAILED")
+    return 0 if ok else 1
