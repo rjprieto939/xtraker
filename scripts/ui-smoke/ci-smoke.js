@@ -20,8 +20,14 @@
   };
   try {
     step("app abierta");
-    for (let i = 0; i < 180; i++) {
-      try { result.engine = await window.xtraker.engine.call("info"); break; } catch { await wait(1000); }
+    const withTimeout = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout " + what)), ms))]);
+    for (let i = 0; i < 20 && !result.engine; i++) {
+      try {
+        result.engine = await withTimeout(window.xtraker.engine.call("info"), 120000, "info");
+      } catch (e) {
+        step("motor aún no responde: " + String(e).slice(0, 400));
+        await wait(3000);
+      }
     }
     if (!result.engine) throw new Error("el motor no respondió");
     result.app = await window.xtraker.app.info();

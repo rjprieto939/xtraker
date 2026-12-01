@@ -100,6 +100,17 @@ jobs:
         run: |
           if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
 
+      - name: RPC smoke test of the frozen engine, talking to it exactly like the app does
+        env:
+          XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data-rpc
+          XTRAKER_BUNDLED_DIR: ${{ github.workspace }}/bundled
+        timeout-minutes: 45
+        run: |
+          python scripts/make_test_song.py "${{ runner.temp }}/song.wav"
+          EXE=engine/dist/xtraker-engine/xtraker-engine
+          [ -f "$EXE.exe" ] && EXE="$EXE.exe"
+          python scripts/rpc_smoke.py "$EXE" "${{ runner.temp }}/song.wav" "${{ runner.temp }}/rpc-work"
+
       - name: Stamp build version (shown in the app)
         run: npm version "$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${{ github.run_number }}" --no-git-tag-version --allow-same-version
 

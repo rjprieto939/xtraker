@@ -250,12 +250,21 @@ def main() -> None:
     _proto = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", buffering=1)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())  # anything else printing to stdout goes to stderr
     sys.stdout = sys.stderr
+    # Read requests through a private (non-inheritable) copy of the stdin pipe and point the real
+    # stdin at NUL. On Windows, while one thread is blocked in a synchronous read on a pipe, any other
+    # operation on that same handle (subprocess handle inheritance, isatty/GetFileType, ...) blocks too,
+    # which froze worker threads (e.g. while importing torch) and the app waited forever.
+    requests_in = os.fdopen(os.dup(sys.stdin.fileno()), "r", encoding="utf-8", newline="\n")
+    null_fd = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null_fd, 0)
+    os.close(null_fd)
+    sys.stdin = open(os.devnull, "r", encoding="utf-8")
     from . import runtime
 
     runtime.activate()
     _send({"event": "ready", "data": {"version": __version__}})
     pool = ThreadPoolExecutor(max_workers=int(os.environ.get("XTRAKER_WORKERS", "3")))
-    for line in sys.stdin:
+    for line in requests_in:
         line = line.strip()
         if not line:
             continue

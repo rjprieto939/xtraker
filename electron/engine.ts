@@ -37,7 +37,16 @@ export class EngineClient extends EventEmitter {
     this.readyPromise = new Promise((resolve, reject) => {
       const { cmd, args, cwd } = this.command();
       this.proc = spawn(cmd, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" } });
-      const timer = setTimeout(() => reject(new Error("El motor no respondió a tiempo.\n" + this.stderrTail.join(""))), 180_000);
+      const timer = setTimeout(() => {
+        // give up on this process so the next call starts a fresh one
+        this.readyPromise = null;
+        try {
+          this.proc?.kill();
+        } catch {
+          /* ignore */
+        }
+        reject(new Error("El motor no respondió a tiempo.\n" + this.stderrTail.slice(-30).join("")));
+      }, 180_000);
       this.proc.stdout.setEncoding("utf8");
       this.proc.stdout.on("data", (chunk: string) => {
         this.buffer += chunk;
