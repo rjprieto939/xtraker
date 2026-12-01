@@ -114,26 +114,39 @@ jobs:
       - name: Install the app (silent) on drive D:, open it and separate a song
         if: runner.os == 'Windows'
         shell: pwsh
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: |
           $ErrorActionPreference = "Stop"
           $dir = "D:\XtrakerTest"
-          Start-Process -FilePath "release\Xtraker-Setup.exe" -ArgumentList "/S", "/D=$dir" -Wait
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          # wait only for the installer process itself (not for an app it may launch)
+          $inst = Start-Process -FilePath "release\Xtraker-Setup.exe" -ArgumentList "/S", "/D=$dir" -PassThru
+          if (-not $inst.WaitForExit(15 * 60 * 1000)) { throw "El instalador no terminó en 15 min" }
+          Start-Sleep -Seconds 5
+          Get-Process Xtraker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "Instalado en $([int]$t.Elapsed.TotalSeconds) s (código $($inst.ExitCode))"
           if (-not (Test-Path "$dir\Xtraker.exe")) { throw "El instalador no creó $dir\Xtraker.exe" }
+          "Tamaño instalado: $([math]::Round(((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1GB), 2)) GB"
           $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Xtraker.lnk"
           if (Test-Path $lnk) { "Icono del escritorio: OK ($lnk)" } else { "AVISO: no se encontró el icono del escritorio ($lnk)" }
           python scripts/make_test_song.py "$env:RUNNER_TEMP\song.wav"
           python scripts/ui-smoke/prepare.py "$env:RUNNER_TEMP\song.wav" "$env:RUNNER_TEMP\smoke-result.json" "smoke-shots" "$env:RUNNER_TEMP\smoke.js"
           $env:XTRAKER_AUTOMATION = "$env:RUNNER_TEMP\smoke.js"
           $p = Start-Process -FilePath "$dir\Xtraker.exe" -PassThru
-          if (-not $p.WaitForExit(40 * 60 * 1000)) { $p.Kill(); throw "La app no terminó la prueba a tiempo" }
+          $deadline = (Get-Date).AddMinutes(35)
+          while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 30
+            if (Test-Path "$env:RUNNER_TEMP\smoke-result.json") { "--- progreso:"; (Get-Content "$env:RUNNER_TEMP\smoke-result.json" | ConvertFrom-Json).steps | Select-Object -Last 2 }
+            else { "--- esperando a la app ($([int]$t.Elapsed.TotalSeconds) s)" }
+          }
+          if (-not $p.HasExited) { $p.Kill(); throw "La app no terminó la prueba a tiempo" }
           Get-Content "$env:RUNNER_TEMP\smoke-result.json"
           $r = Get-Content "$env:RUNNER_TEMP\smoke-result.json" | ConvertFrom-Json
           if (-not $r.ok) { throw "La prueba de la app falló: $($r.error)" }
           if ($r.app.dataMode -ne "external") { throw "Instalada en D: debía guardar los datos junto a la app (modo external), fue: $($r.app.dataMode)" }
           $dl = Get-ChildItem "$dir\XtrakerData\models" -Filter *.ckpt -ErrorAction SilentlyContinue
           if ($dl) { throw "Se descargaron modelos aunque venían incluidos" }
-          "Separación en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
+          "OK: separación en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
 
       - name: Upload app screenshots
         if: always() && runner.os == 'Windows'

@@ -6,7 +6,10 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s = () => useStore.getState();
   const result = { ok: false, steps: [] };
-  const step = (m) => result.steps.push(`${new Date().toISOString()} ${m}`);
+  const step = (m) => {
+    result.steps.push(`${new Date().toISOString()} ${m}`);
+    void save().catch(() => {});
+  };
   const save = () => window.xtraker.fs.write(RESULT, new TextEncoder().encode(JSON.stringify(result, null, 2)));
   const until = async (fn, ms, what) => {
     const t = Date.now();
@@ -16,6 +19,7 @@
     }
   };
   try {
+    step("app abierta");
     for (let i = 0; i < 180; i++) {
       try { result.engine = await window.xtraker.engine.call("info"); break; } catch { await wait(1000); }
     }
@@ -31,7 +35,9 @@
     step("separando con " + preset.key);
     const t0 = Date.now();
     await actions.openAndSeparate(SONG, preset.key, {});
+    const tick = setInterval(() => { const j = s().jobs.map((x) => `${x.label} ${Math.round(x.pct)}% ${x.message ?? ""}`).join(" | "); if (j) step(j); }, 20000);
     await until(() => s().project && s().project.layers.length && s().project.layers.every((l) => l.status !== "detecting") && s().project.analysis, 1500000, "separación");
+    clearInterval(tick);
     result.separationSeconds = Math.round((Date.now() - t0) / 1000);
     result.layers = s().project.layers.map((l) => ({ id: l.id, notes: l.notes.length }));
     step("capas " + JSON.stringify(result.layers));
