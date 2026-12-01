@@ -30,14 +30,19 @@
       }
     }
     if (!result.engine) throw new Error("el motor no respondió");
+    // the app downloads PyTorch + base models by itself on first start; wait for it
+    const { useSetup } = window.__xt;
+    await until(() => ["ready", "engine-error", "download-error"].includes(useSetup.getState().phase), 1800000, "preparación automática");
+    if (useSetup.getState().phase !== "ready") throw new Error("preparación automática falló: " + useSetup.getState().error);
+    step("preparación automática terminada");
     result.app = await window.xtraker.app.info();
     result.models = await window.xtraker.engine.call("models.list");
     step("motor listo " + JSON.stringify({ device: result.engine.device, data: result.app.dataDir, mode: result.app.dataMode }));
     await wait(1000);
     const shots = [SHOTS + "/1-inicio.png@0"];
     // open + separate with the preset shipped in the installer (no downloads)
-    const preset = result.models.presets.filter((p) => p.bundled).sort((a, b) => b.models.length - a.models.length)[0];
-    if (!preset) throw new Error("no hay preset incluido en el paquete");
+    const preset = result.models.presets.filter((p) => p.ready).sort((a, b) => b.models.length - a.models.length)[0];
+    if (!preset) throw new Error("no hay ningún preset listo tras la preparación");
     step("separando con " + preset.key);
     const t0 = Date.now();
     await actions.openAndSeparate(SONG, preset.key, {});

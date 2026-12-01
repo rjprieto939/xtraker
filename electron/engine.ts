@@ -17,8 +17,26 @@ export class EngineClient extends EventEmitter {
   private readyPromise: Promise<void> | null = null;
   private stderrTail: string[] = [];
 
+  logFile: string | null = null;
+  lastError: string | null = null;
+
   constructor(private resourcesPath: string, private appRoot: string, private isPackaged: boolean) {
     super();
+  }
+
+  private log(text: string) {
+    if (!this.logFile) return;
+    try {
+      fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
+      if (fs.existsSync(this.logFile) && fs.statSync(this.logFile).size > 5_000_000) fs.renameSync(this.logFile, this.logFile + ".old");
+      fs.appendFileSync(this.logFile, text);
+    } catch {
+      /* logging must never break the app */
+    }
+  }
+
+  enginePath(): string {
+    return this.command().cmd;
   }
 
   private command(): { cmd: string; args: string[]; cwd: string } {
@@ -36,6 +54,16 @@ export class EngineClient extends EventEmitter {
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = new Promise((resolve, reject) => {
       const { cmd, args, cwd } = this.command();
+      this.log(`\n===== ${new Date().toISOString()} iniciando motor: ${cmd}\n`);
+      if (this.isPackaged && !fs.existsSync(cmd)) {
+        this.lastError =
+          `No se encuentra el motor de audio:\n${cmd}\n\nNormalmente es el antivirus (Windows Defender u otro) que lo puso en cuarentena. ` +
+          "Restaura el archivo desde el historial de protección del antivirus, añade la carpeta de Xtraker a sus exclusiones y vuelve a instalar.";
+        this.log(this.lastError + "\n");
+        this.readyPromise = null;
+        reject(new Error(this.lastError));
+        return;
+      }
       this.proc = spawn(cmd, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" } });
       const timer = setTimeout(() => {
         // give up on this process so the next call starts a fresh one
@@ -83,15 +111,23 @@ export class EngineClient extends EventEmitter {
       this.proc.stderr.on("data", (d: string) => {
         this.stderrTail.push(d);
         if (this.stderrTail.length > 200) this.stderrTail.shift();
+        this.log(d);
         this.emit("log", d);
       });
       this.proc.on("error", (e) => {
         clearTimeout(timer);
-        reject(e);
+        this.lastError =
+          `No se pudo iniciar el motor de audio (${e.message}).\n` +
+          "Si tienes antivirus, añade la carpeta de Xtraker a sus exclusiones y reinicia la app.";
+        this.log(this.lastError + "\n");
+        this.readyPromise = null;
+        reject(new Error(this.lastError));
       });
       this.proc.on("exit", (code) => {
         clearTimeout(timer);
-        const err = new Error(`El motor terminó (código ${code}).\n${this.stderrTail.slice(-20).join("")}`);
+        const err = new Error(`El motor se cerró inesperadamente (código ${code}).\n${this.stderrTail.slice(-20).join("")}`);
+        this.lastError = err.message;
+        this.log(`motor terminó con código ${code}\n`);
         for (const p of this.pending.values()) p.reject(err);
         this.pending.clear();
         this.proc = null;

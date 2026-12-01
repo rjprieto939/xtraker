@@ -16,6 +16,8 @@ fs.mkdirSync(dataLoc.dir, { recursive: true });
 app.setPath("userData", path.join(dataLoc.dir, "app"));
 process.env.XTRAKER_DATA_DIR = dataLoc.dir;
 const engine = new EngineClient(process.resourcesPath, appRoot, app.isPackaged);
+const logsDir = path.join(dataLoc.dir, "logs");
+engine.logFile = path.join(logsDir, "engine.log");
 
 function sessionsDir() {
   const d = path.join(dataLoc.dir, "sessions");
@@ -84,6 +86,16 @@ ipcMain.handle("engine:call", async (_e, { method, params, id }) => engine.call(
 ipcMain.handle("engine:allocate", () => engine.allocateId());
 ipcMain.handle("engine:cancel", (_e, id: number) => engine.cancel(id));
 ipcMain.handle("engine:start", () => engine.start().then(() => true));
+ipcMain.handle("engine:status", () => ({ lastError: engine.lastError, path: engine.enginePath(), log: engine.logFile }));
+ipcMain.handle("logs:open", () => shell.openPath(logsDir));
+ipcMain.handle("logs:tail", async () => {
+  try {
+    const t = await fs.promises.readFile(engine.logFile!, "utf8");
+    return t.slice(-12000);
+  } catch {
+    return "";
+  }
+});
 
 ipcMain.handle("dialog:openAudio", async (_e, multi: boolean) => {
   const r = await dialog.showOpenDialog(win!, {

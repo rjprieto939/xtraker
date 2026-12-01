@@ -8,6 +8,7 @@ export interface XtrakerBridge {
       onProgress?: (d: any) => void,
     ): Promise<{ id: number; promise: Promise<T>; cancel: () => Promise<void> }>;
     start(): Promise<boolean>;
+    status(): Promise<{ lastError: string | null; path: string; log: string | null }>;
     onLog(fn: (l: string) => void): () => void;
     onExit(fn: (c: number) => void): () => void;
   };
@@ -34,6 +35,7 @@ export interface XtrakerBridge {
     onProgress(fn: (m: string) => void): () => void;
   };
   shortcut: { desktop(): Promise<{ ok: boolean; path?: string; reason?: string }> };
+  logs: { open(): Promise<string>; tail(): Promise<string> };
 }
 
 export interface AppInfo {
@@ -70,7 +72,7 @@ const missing = () => Promise.reject(new Error("Xtraker se debe ejecutar dentro 
 export const api: XtrakerBridge =
   (typeof window !== "undefined" && window.xtraker) ||
   ({
-    engine: { call: missing, callCancellable: missing, start: missing, onLog: () => () => {}, onExit: () => () => {} },
+    engine: { call: missing, callCancellable: missing, start: missing, status: missing, onLog: () => () => {}, onExit: () => () => {} },
     dialog: { openAudio: missing, openProject: missing, openFolder: missing, save: missing },
     fs: { read: missing, write: missing, listAudio: missing },
     session: { create: missing },
@@ -78,6 +80,7 @@ export const api: XtrakerBridge =
     app: { info: missing },
     storage: { usage: missing, open: missing, clearSessions: missing, move: missing, reset: missing, onProgress: () => () => {} },
     shortcut: { desktop: missing },
+    logs: { open: missing, tail: missing },
   } as unknown as XtrakerBridge);
 
 export function joinPath(dir: string, name: string): string {

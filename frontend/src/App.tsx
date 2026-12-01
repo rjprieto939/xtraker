@@ -9,6 +9,8 @@ import { BatchDialog, ExportDialog, ModelManager, RecordDialog, SeparateDialog }
 import FxRackDialog from "./components/FxRack";
 import Inspector from "./components/Inspector";
 import Manual from "./components/Manual";
+import Diagnostics from "./components/Diagnostics";
+import { runAutoSetup, useSetup } from "./lib/setup";
 import StorageDialog from "./components/StorageDialog";
 import LayersPanel from "./components/LayersPanel";
 import NoteCanvas from "./components/NoteCanvas";
@@ -18,7 +20,7 @@ import TopBar from "./components/TopBar";
 import { useShortcuts } from "./components/useShortcuts";
 
 // handle for automation / debugging from the devtools console
-(window as any).__xt = { useStore, player, actions, editing };
+(window as any).__xt = { useStore, player, actions, editing, useSetup };
 
 export default function App() {
   const hasProject = useStore((s) => !!s.project);
@@ -26,6 +28,7 @@ export default function App() {
 
   useEffect(() => {
     const stop = startRenderScheduler();
+    void runAutoSetup();
     // keep the Web Audio mixer in sync with layer state
     const unsub = useStore.subscribe((s, prev) => {
       if (s.project && (s.project.layers !== prev.project?.layers || s.project.masterFx !== prev.project?.masterFx || s.project.masterVolume !== prev.project?.masterVolume)) {
@@ -92,6 +95,7 @@ export default function App() {
       <FxRackDialog />
       <StorageDialog />
       <Manual />
+      <Diagnostics />
       <Toasts />
     </div>
   );

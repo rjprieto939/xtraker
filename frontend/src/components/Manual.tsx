@@ -41,7 +41,7 @@ const SECTIONS: Section[] = [
             <>Abre Xtraker con el icono del escritorio.</>,
             <>Pulsa <b>Abrir canción</b> y elige un archivo de audio (WAV, MP3, FLAC, AIFF, OGG o M4A).</>,
             <>Elige una calidad (ver sección 2) y pulsa <b>Separar</b>.</>,
-            <>El paquete ya incluye el motor de IA y los modelos de los presets <b>Rápido</b> y <b>Equilibrado</b>: funciona sin internet desde el primer momento. Solo el preset <b>Estudio</b> necesita descargar modelos extra (una vez).</>,
+            <>La primera vez Xtraker descarga solo, sin que hagas nada, el motor de IA y los modelos básicos (~470 MB). Después sigue descargando en segundo plano los modelos de mejor calidad (Equilibrado, ~700 MB) mientras ya puedes trabajar. Luego funciona sin internet.</>,
           ]}
         />
         <Tip>Si tienes una tarjeta gráfica NVIDIA puedes activar la aceleración CUDA en el gestor de modelos (icono del cubo). En Mac con chip Apple la aceleración Metal ya viene activada.</Tip>
@@ -386,6 +386,7 @@ const SECTIONS: Section[] = [
     body: () => (
       <List
         items={[
+          <><b>Algo no funciona</b>: pulsa el botón de <b>Diagnóstico</b> (estetoscopio, arriba a la derecha). Comprueba cada parte y explica el problema; con «Copiar informe» puedes enviarlo para pedir ayuda.</>,
           <><b>«Motor desconectado»</b> (punto rojo abajo): cierra y vuelve a abrir Xtraker. Si sigue, revisa que el antivirus no bloquee <span className="font-mono">xtraker-engine.exe</span>.</>,
           <><b>Windows muestra «Windows protegió su PC»</b>: pulsa «Más información» → «Ejecutar de todas formas». La app es libre pero no está firmada comercialmente.</>,
           <><b>Mac dice que la app está dañada</b>: abre Terminal y ejecuta <span className="font-mono">xattr -cr /Applications/Xtraker.app</span> una vez.</>,

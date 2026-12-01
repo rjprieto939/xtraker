@@ -178,6 +178,11 @@ export function SeparateDialog() {
   const { list } = useModels(open);
   const [file, setFile] = useState<string | null>(null);
   const [preset, setPreset] = useState("balanced");
+  useEffect(() => {
+    if (!list) return;
+    const best = ["balanced", "fast"].find((k) => list.presets.find((p) => p.key === k)?.ready);
+    if (best) setPreset(best);
+  }, [list]);
   const [dereverb, setDereverb] = useState(false);
   const [denoise, setDenoise] = useState(false);
   if (!open) return null;

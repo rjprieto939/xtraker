@@ -185,7 +185,18 @@ def download(keys: list[str], progress: ProgressFn | None = None) -> dict:
                 _ProgressTqdm.label = info["label"]
                 if progress:
                     progress({"stage": "download", "model": info["label"], "index": i, "count": len(keys), "pct": 0})
-                sep.download_model_files(info["file"])
+                for attempt in range(4):  # automatic retries on network errors
+                    try:
+                        sep.download_model_files(info["file"])
+                        break
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        if progress:
+                            progress({"stage": "download", "model": info["label"], "message": f"Reintentando ({attempt + 1}/3)…", "pct": 0})
+                        import time
+
+                        time.sleep(3 * (attempt + 1))
                 state = _read_state()
                 state[key] = {"installed": True, "file": info["file"]}
                 _write_state(state)

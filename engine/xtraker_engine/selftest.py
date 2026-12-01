@@ -27,6 +27,17 @@ def run() -> int:
         except Exception:  # noqa: BLE001
             checks.append((name, False, traceback.format_exc()))
 
+    def c_vcruntime():
+        if os.name != "nt" or not getattr(sys, "frozen", False):
+            return "no aplica"
+        from pathlib import Path as _P
+
+        base = _P(sys._MEIPASS)
+        need = ["msvcp140.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll"]
+        missing = [d for d in need if not (base / d).exists()]
+        assert not missing, f"faltan DLL de Visual C++ en el paquete: {missing}"
+        return "VC++ runtime incluido"
+
     def c_torch():
         from . import runtime
 
@@ -35,7 +46,27 @@ def run() -> int:
 
         x = torch.randn(256, 256)
         assert torch.isfinite(x @ x).all()
-        return f"torch {torch.__version__} from {torch.__file__}"
+        extra = ""
+        if os.name == "nt" and getattr(sys, "frozen", False):
+            # prove the VC++ runtime used by torch is the copy shipped with the app, i.e. torch also
+            # works on PCs without the "Visual C++ Redistributable" installed
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetModuleHandleW.restype = wintypes.HMODULE
+            k32.GetModuleFileNameW.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+            used = {}
+            for dll in ("vcruntime140_1.dll", "msvcp140.dll"):
+                h = k32.GetModuleHandleW(dll)
+                buf = ctypes.create_unicode_buffer(1024)
+                k32.GetModuleFileNameW(h, buf, 1024)
+                used[dll] = buf.value
+            meipass = os.path.normcase(os.path.abspath(sys._MEIPASS))
+            bad = {k: v for k, v in used.items() if not os.path.normcase(v).startswith(meipass)}
+            assert not bad, f"torch usa el VC++ del sistema, no el incluido: {bad}"
+            extra = " · VC++ incluido en uso"
+        return f"torch {torch.__version__} from {torch.__file__}{extra}"
 
     def c_separator():
         # full (non info-only) initialisation, with no ffmpeg reachable, exactly like a user's PC
@@ -132,7 +163,7 @@ def run() -> int:
         assert not any((models.models_dir()).glob("*.ckpt")), "se descargó algo"
         return f"sin red: preset '{preset['key']}' -> {sorted(res)} (torch {st['variant']})"
 
-    for name, fn in [("offline (paquete completo)", c_offline_bundled), ("torch", c_torch), ("audio-separator", c_separator), ("descarga+separación", c_download_and_separate), ("WORLD", c_world),
+    for name, fn in [("Visual C++", c_vcruntime), ("offline (paquete completo)", c_offline_bundled), ("torch", c_torch), ("audio-separator", c_separator), ("descarga+separación", c_download_and_separate), ("WORLD", c_world),
                      ("RubberBand", c_rubberband), ("BasicPitch", c_basic_pitch), ("analysis", c_analysis),
                      ("audio io", c_io), ("midi", c_midi)]:
         check(name, fn)

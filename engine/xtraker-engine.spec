@@ -27,6 +27,19 @@ datas += [(src, dst) for src, dst in collect_data_files("basic_pitch") if "nmp.o
 binaries += collect_dynamic_libs("onnxruntime") + collect_dynamic_libs("pedalboard") + collect_dynamic_libs("soundfile")
 datas += collect_data_files("_soundfile_data") + collect_data_files("pedalboard")
 
+# Microsoft Visual C++ runtime (app-local). PyTorch, ONNX Runtime and Pedalboard need it and many
+# Windows PCs do not have the "VC++ 2015-2022 Redistributable" installed.
+if os.name == "nt":
+    _sys32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    for _dll in ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
+                 "msvcp140_codecvt_ids.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
+                 "concrt140.dll", "vcomp140.dll"):
+        _p = os.path.join(_sys32, _dll)
+        if os.path.exists(_p):
+            binaries.append((_p, "."))
+        else:
+            print("AVISO: falta", _p)
+
 hiddenimports += collect_submodules("audio_separator")
 hiddenimports += collect_submodules("PIL")
 hiddenimports += collect_submodules("onnx2torch")

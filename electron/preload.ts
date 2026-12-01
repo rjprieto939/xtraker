@@ -27,6 +27,7 @@ const api = {
       return { id, promise, cancel: () => ipcRenderer.invoke("engine:cancel", id) };
     },
     start: () => ipcRenderer.invoke("engine:start"),
+    status: () => ipcRenderer.invoke("engine:status"),
     onLog: (fn: (line: string) => void) => {
       const h = (_e: unknown, l: string) => fn(l);
       ipcRenderer.on("engine:log", h);
@@ -66,6 +67,7 @@ const api = {
     },
   },
   shortcut: { desktop: () => ipcRenderer.invoke("shortcut:desktop") },
+  logs: { open: () => ipcRenderer.invoke("logs:open"), tail: () => ipcRenderer.invoke("logs:tail") },
 };
 
 contextBridge.exposeInMainWorld("xtraker", api);

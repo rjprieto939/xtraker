@@ -84,6 +84,87 @@ def h_models_download(p, ctx):
     return download(keys, ctx["progress"])
 
 
+def h_diagnose(p, ctx):
+    """Checks every piece the app needs and reports the exact error of each one."""
+    import platform
+    import shutil
+    import traceback as tb
+
+    from . import models, runtime
+    from .paths import app_data_dir
+
+    checks = []
+
+    def check(name, fn):
+        try:
+            checks.append({"name": name, "ok": True, "detail": str(fn())})
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": name, "ok": False, "detail": f"{type(e).__name__}: {e}",
+                           "trace": tb.format_exc()[-2500:]})
+
+    check("Sistema", lambda: f"{platform.platform()} · Python {platform.python_version()} · {os.cpu_count()} núcleos")
+
+    def vc():
+        if os.name != "nt":
+            return "no aplica"
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        need = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
+        missing = [d for d in need if not (base / d).exists()]
+        if missing:
+            raise RuntimeError("faltan " + ", ".join(missing))
+        return "incluido con la app"
+
+    check("Librerías Visual C++", vc)
+
+    def data():
+        d = app_data_dir()
+        probe = d / ".write-test"
+        probe.write_text("ok")
+        probe.unlink()
+        free = shutil.disk_usage(d).free / 1e9
+        if free < 3:
+            raise RuntimeError(f"solo quedan {free:.1f} GB libres en {d}")
+        return f"{d} · {free:.0f} GB libres"
+
+    check("Carpeta de datos", data)
+
+    def torch_check():
+        st = runtime.status()
+        if not st["installed"]:
+            return "pendiente de descargar (se hace automáticamente)"
+        import torch
+
+        x = torch.randn(64, 64)
+        float((x @ x).sum())
+        return f"PyTorch {torch.__version__} · {st.get('variant')}"
+
+    check("Motor PyTorch", torch_check)
+
+    def net():
+        import requests
+
+        out = []
+        for url in ("https://pypi.org/simple/", "https://github.com"):
+            try:
+                r = requests.head(url, timeout=8, allow_redirects=True)
+                out.append(f"{url.split('/')[2]} {r.status_code}")
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(f"no se puede conectar con {url.split('/')[2]} ({type(e).__name__}). "
+                                   "Revisa internet, antivirus o firewall.") from e
+        try:
+            requests.head("https://download.pytorch.org/whl/", timeout=8)
+        except Exception:  # only needed for the optional CUDA build
+            out.append("download.pytorch.org no accesible (solo afecta a CUDA)")
+        return ", ".join(out)
+
+    check("Conexión a internet", net)
+    lm = models.list_models()
+    ready = [x["label"] for x in lm["presets"] if x["ready"]]
+    checks.append({"name": "Modelos de IA", "ok": bool(ready),
+                   "detail": ("listos: " + ", ".join(ready)) if ready else "ninguno descargado todavía"})
+    return {"checks": checks, "version": __version__}
+
+
 def h_runtime_install(p, ctx):
     from . import runtime
 
@@ -202,6 +283,7 @@ def h_spectrogram(p, ctx):
 HANDLERS = {
     "ping": h_ping, "info": h_info, "models.list": h_models_list, "models.download": h_models_download,
     "runtime.install": h_runtime_install,
+    "diagnose": h_diagnose,
     "separate": h_separate, "analyze": h_analyze, "notes.detect": h_notes_detect, "render": h_render,
     "harmony": h_harmony, "export.mix": h_export_mix, "export.stems": h_export_stems, "export.midi": h_export_midi,
     "project.save": h_project_save, "project.load": h_project_load, "peaks": h_peaks, "spectrogram": h_spectrogram,
@@ -230,7 +312,9 @@ def handle(req: dict) -> None:
             raise ValueError(f"Unknown method: {method}")
         _send({"id": rid, "result": _clean(fn(params, ctx))})
     except Exception as e:  # noqa: BLE001
-        _send({"id": rid, "error": {"message": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}})
+        trace = traceback.format_exc()
+        print(f"[{method}] ERROR\n{trace}", file=sys.stderr, flush=True)
+        _send({"id": rid, "error": {"message": f"{type(e).__name__}: {e}", "trace": trace}})
     finally:
         _cancel.pop(rid, None)
 

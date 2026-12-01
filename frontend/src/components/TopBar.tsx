@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Gauge,
   HardDrive,
+  Stethoscope,
   Lasso,
   ListMusic,
   MousePointer2,
@@ -132,6 +133,9 @@ export default function TopBar() {
         </select>
         <IconButton title="Espectrograma de la capa activa" onClick={() => s.set("showSpectrogram", !s.showSpectrogram)} active={s.showSpectrogram}>
           <Gauge size={15} />
+        </IconButton>
+        <IconButton title="Diagnóstico (comprobar que todo funciona)" onClick={() => s.setDialog("diag", true)}>
+          <Stethoscope size={15} />
         </IconButton>
         <IconButton title="Manual de instrucciones (F1)" onClick={() => s.setDialog("help", "inicio")}>
           <CircleHelp size={16} />

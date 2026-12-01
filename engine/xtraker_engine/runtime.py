@@ -136,6 +136,21 @@ def bundled_runtime() -> str | None:
     return str(found[-1]) if found and (found[-1] / "torch").is_dir() else None
 
 
+_dll_handles = []
+
+
+def _add_windows_dll_dirs(*extra: Path) -> None:
+    """torch's DLLs need the VC++ runtime; the engine ships it next to its own files (app-local),
+    which Windows only searches when the folder is registered explicitly."""
+    dirs = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).parent, *extra]
+    for d in dirs:
+        if str(d) and d.is_dir():
+            try:
+                _dll_handles.append(os.add_dll_directory(str(d)))
+            except OSError:
+                pass
+
+
 def _activate() -> str | None:
     override = os.environ.get("XTRAKER_TORCH_PATH")
     managed = _state().get("path")
@@ -149,9 +164,7 @@ def _activate() -> str | None:
             if folder not in sys.path:
                 sys.path.append(folder)
             if sys.platform == "win32":
-                lib = Path(folder) / "torch" / "lib"
-                if lib.exists():
-                    os.add_dll_directory(str(lib))
+                _add_windows_dll_dirs(Path(folder) / "torch" / "lib")
         return folder
     return None
 
@@ -214,6 +227,42 @@ def _find_cuda_wheel(session) -> tuple[str, str, int, str] | None:
     return None
 
 
+def resumable_download(session, url: str, dest: Path, size: int, label: str, progress: ProgressFn | None,
+                       attempts: int = 6) -> None:
+    """Download with automatic retries; continues where it stopped (HTTP Range) after a network drop."""
+    import time
+
+    last_err = None
+    for attempt in range(attempts):
+        done = dest.stat().st_size if dest.exists() else 0
+        if size and done >= size:
+            return
+        headers = {"Range": f"bytes={done}-"} if done else {}
+        try:
+            with session.get(url, stream=True, timeout=(30, 120), headers=headers) as r:
+                if r.status_code == 416:
+                    return
+                r.raise_for_status()
+                if done and r.status_code != 206:  # server ignored Range: start over
+                    done = 0
+                total = size or (int(r.headers.get("content-length", 0)) + done)
+                with open(dest, "ab" if done else "wb") as f:
+                    for chunk in r.iter_content(1 << 20):
+                        f.write(chunk)
+                        done += len(chunk)
+                        if progress and total:
+                            progress({"stage": "download", "model": label, "bytes": done, "total": total,
+                                      "pct": 100.0 * done / total})
+            if not size or done >= size:
+                return
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+        if progress:
+            progress({"stage": "download", "model": label, "message": f"Reintentando ({attempt + 1}/{attempts})…"})
+        time.sleep(min(30, 2 ** attempt))
+    raise RuntimeError(f"No se pudo descargar {label} tras {attempts} intentos: {last_err}")
+
+
 def install(variant: str = "auto", progress: ProgressFn | None = None) -> dict:
     """Download + verify + unpack the PyTorch wheel for this machine."""
     session = _http()
@@ -229,19 +278,12 @@ def install(variant: str = "auto", progress: ProgressFn | None = None) -> dict:
         chosen = "mps" if sys.platform == "darwin" else "cpu"
     label = f"PyTorch {TORCH_VERSION} ({chosen.upper()})"
     dest = _root() / f"torch-{TORCH_VERSION}-{chosen}"
-    tmp_whl = _root() / "download.whl.partial"
+    tmp_whl = _root() / f"torch-{TORCH_VERSION}-{chosen}.whl.partial"
+    resumable_download(session, url, tmp_whl, size, label, progress)
     h = hashlib.sha256()
-    done = 0
-    with session.get(url, stream=True, timeout=600) as r:
-        r.raise_for_status()
-        size = int(r.headers.get("content-length", size) or size)
-        with open(tmp_whl, "wb") as f:
-            for chunk in r.iter_content(1 << 20):
-                f.write(chunk)
-                h.update(chunk)
-                done += len(chunk)
-                if progress and size:
-                    progress({"stage": "download", "model": label, "bytes": done, "total": size, "pct": 100.0 * done / size})
+    with open(tmp_whl, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
     if sha and h.hexdigest() != sha:
         tmp_whl.unlink(missing_ok=True)
         raise RuntimeError("La descarga de PyTorch no coincide con su SHA-256 publicado")

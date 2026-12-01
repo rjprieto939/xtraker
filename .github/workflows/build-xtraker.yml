@@ -88,22 +88,19 @@ jobs:
         working-directory: engine
         run: pyinstaller --noconfirm --clean --log-level WARN xtraker-engine.spec
 
-      - name: Stage the standalone bundle (PyTorch + AI models of the Equilibrado preset)
-        run: python scripts/stage_bundle.py --preset balanced --out bundled
-
-      - name: Self-test frozen engine OFFLINE with an empty data folder (everything must come from the bundle)
+      - name: Self-test frozen engine like a user's first start (downloads PyTorch + a model, no ffmpeg)
         working-directory: engine/dist/xtraker-engine
         env:
           XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data
-          XTRAKER_BUNDLED_DIR: ${{ github.workspace }}/bundled
-          XTRAKER_SELFTEST_OFFLINE: "1"
+          XTRAKER_FORCE_CPU: "1"
+          XTRAKER_SELFTEST_DOWNLOAD: "1"
         run: |
           if [ -f xtraker-engine.exe ]; then ./xtraker-engine.exe --selftest; else ./xtraker-engine --selftest; fi
 
       - name: RPC smoke test of the frozen engine, talking to it exactly like the app does
         env:
           XTRAKER_DATA_DIR: ${{ runner.temp }}/xtraker-data-rpc
-          XTRAKER_BUNDLED_DIR: ${{ github.workspace }}/bundled
+          XTRAKER_FORCE_CPU: "1"
         timeout-minutes: 45
         run: |
           python scripts/make_test_song.py "${{ runner.temp }}/song.wav"
@@ -155,8 +152,9 @@ jobs:
           $r = Get-Content "$env:RUNNER_TEMP\smoke-result.json" | ConvertFrom-Json
           if (-not $r.ok) { throw "La prueba de la app falló: $($r.error)" }
           if ($r.app.dataMode -ne "external") { throw "Instalada en D: debía guardar los datos junto a la app (modo external), fue: $($r.app.dataMode)" }
-          $dl = Get-ChildItem "$dir\XtrakerData\models" -Filter *.ckpt -ErrorAction SilentlyContinue
-          if ($dl) { throw "Se descargaron modelos aunque venían incluidos" }
+          $m = Get-ChildItem "$dir\XtrakerData\models" -File -ErrorAction SilentlyContinue
+          if (-not $m) { throw "Los modelos no se descargaron en la carpeta junto a la app" }
+          if (Test-Path "$env:APPDATA\Xtraker\models") { throw "Se escribieron datos en el disco del sistema (%APPDATA%)" }
           "OK: separación en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
 
       - name: Upload app screenshots
@@ -217,12 +215,12 @@ jobs:
 
             | Sistema | Archivo |
             |---|---|
-            | Windows 10/11 x64 — instalador completo | `Xtraker-Setup.exe` |
-            | Windows 10/11 x64 — carpeta ZIP completa (sin instalar, ideal para disco externo) | `Xtraker-Windows.zip` |
+            | Windows 10/11 x64 — instalador | `Xtraker-Setup.exe` |
+            | Windows 10/11 x64 — carpeta ZIP (sin instalar, ideal para disco externo) | `Xtraker-Windows.zip` |
             | macOS Apple Silicon | `Xtraker.dmg` |
 
             **Disco externo:** al instalar elige una carpeta en el disco externo (o descomprime el ZIP allí). Xtraker guardará modelos, motor y sesiones en `XtrakerData` junto a la app, sin usar el disco principal. El instalador crea el icono en el escritorio. Manual completo dentro de la app con **F1**.
 
-            **Paquete completo:** incluye el motor PyTorch y los modelos de IA de los presets Rápido y Equilibrado. Funciona sin internet desde el primer arranque. Opcional: modelos del preset Estudio y aceleración CUDA desde el gestor de modelos.
+            **Ligero y automático:** en el primer arranque Xtraker descarga solo el motor de IA y los modelos básicos (~470 MB) y luego, en segundo plano, los de calidad Equilibrado. Incluye las librerías de Visual C++ (no hace falta instalar nada más). Si algo falla, el botón **Diagnóstico** dice exactamente qué.
             Antes de publicarse, este instalador se instaló en una máquina Windows, se abrió y separó una canción automáticamente (ver capturas en los artefactos de Actions).
             macOS: la app no está firmada por Apple; tras copiarla a Aplicaciones ejecuta `xattr -cr /Applications/Xtraker.app` la primera vez.
