@@ -69,16 +69,25 @@ class Note:
 
 
 def moving_average(x: np.ndarray, win: int) -> np.ndarray:
-    """NaN-aware centred moving average with edge renormalisation."""
-    if win <= 1 or x.size == 0:
+    """NaN-aware centred moving average with edge renormalisation (works for any length,
+    including notes shorter than the window). Same window alignment as numpy 'same'
+    convolution and as frontend/src/lib/pitch.ts::movingAverage."""
+    x = np.asarray(x, dtype=float)
+    n = x.size
+    if win <= 1 or n == 0:
         return x.copy()
     valid = ~np.isnan(x)
-    xv = np.where(valid, x, 0.0)
-    k = np.ones(win)
-    num = np.convolve(xv, k, mode="same")
-    den = np.convolve(valid.astype(float), k, mode="same")
-    out = np.where(den > 0, num / np.maximum(den, 1e-9), np.nan)
-    return out
+    cs = np.concatenate([[0.0], np.cumsum(np.where(valid, x, 0.0))])
+    cc = np.concatenate([[0.0], np.cumsum(valid.astype(float))])
+    left = (win - 1) // 2
+    before = win - 1 - left
+    idx = np.arange(n)
+    lo = np.maximum(0, idx - before)
+    hi = np.minimum(n - 1, idx + left) + 1
+    num = cs[hi] - cs[lo]
+    den = cc[hi] - cc[lo]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(den > 0, num / np.maximum(den, 1e-9), np.nan)
 
 
 def fill_nan(x: np.ndarray, fallback: float) -> np.ndarray:

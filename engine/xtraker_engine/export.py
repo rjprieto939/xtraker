@@ -79,6 +79,12 @@ GM_DRUMS = {"kick": 36, "snare": 38, "toms": 45, "cymbals": 42}
 BEND_RANGE = 12  # semitones (set via RPN 0)
 
 
+def midi_safe_name(name: str) -> str:
+    """MIDI track names are Latin-1: keep accents (á, ñ, ª), map arrows, drop the rest."""
+    name = name.replace("↑", "+").replace("↓", "-").replace("·", "-")
+    return name.encode("latin-1", "ignore").decode("latin-1").strip() or "Pista"
+
+
 def _drum_note(layer_id: str, pitch: float) -> int:
     if layer_id in GM_DRUMS:
         return GM_DRUMS[layer_id]
@@ -140,7 +146,7 @@ def export_midi(tracks: list[dict], out_path: str, bpm: float = 120.0, pitch_ben
             events.append((sec_to_tick(end), 0, mido.Message("note_off", channel=ch, note=key, velocity=0)))
         events.sort(key=lambda e: (e[0], e[1]))
         track = mido.MidiTrack()
-        track.append(mido.MetaMessage("track_name", name=tr.get("name", f"Track {ti + 1}"), time=0))
+        track.append(mido.MetaMessage("track_name", name=midi_safe_name(tr.get("name", f"Track {ti + 1}")), time=0))
         if not drums:
             track.append(mido.Message("program_change", channel=base_ch, program=int(tr.get("program", 0)), time=0))
         now = 0

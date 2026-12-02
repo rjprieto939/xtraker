@@ -64,3 +64,9 @@ def test_shared_vectors_match():
     for case in data["cases"]:
         n = Note(start=0, end=1, pitch=case["pitch"], curve=case["curve"], **case["edits"])
         np.testing.assert_allclose(target_curve(n), case["expected"], atol=1e-6, err_msg=case["name"])
+
+
+def test_short_note_with_correction():
+    n = Note(start=0, end=0.14, pitch=60.3, curve=[60.3] * 28, correction={"strength": 1, "speed": 1, "target": 60})
+    c = target_curve(n)
+    assert len(c) == 28 and abs(c[-1] - 60) < 0.05

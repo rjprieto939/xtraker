@@ -132,3 +132,12 @@ def test_project_roundtrip(tmp_path):
     x, _ = load_audio(a)
     np.testing.assert_allclose(y, x, atol=1e-4)
     json.dumps(loaded)
+
+
+def test_midi_export_unicode_layer_names(tmp_path):
+    from xtraker_engine.export import midi_safe_name
+
+    assert midi_safe_name("Armonía 3ª ↑") == "Armonía 3ª +"
+    tracks = [{"id": "h", "name": "Armonía 3ª ↑ 🎵", "kind": "mono", "notes": [Note(start=0, end=0.5, pitch=60, curve=[60.0] * 100).to_dict()]}]
+    p = export_midi(tracks, str(tmp_path / "u.mid"))
+    assert mido.MidiFile(p).tracks[1].name.startswith("Armonía")
