@@ -4,7 +4,7 @@ import * as actions from "./lib/actions";
 import { startRenderScheduler } from "./lib/actions";
 import * as editing from "./components/editing";
 import { useStore } from "./store/project";
-import { StatusBar, Toasts, Welcome } from "./components/Chrome";
+import { SeparationBanner, StatusBar, Toasts, Welcome } from "./components/Chrome";
 import { BatchDialog, ExportDialog, ModelManager, RecordDialog, SeparateDialog } from "./components/Dialogs";
 import FxRackDialog from "./components/FxRack";
 import Inspector from "./components/Inspector";
@@ -62,6 +62,7 @@ export default function App() {
             <LayersPanel />
           </aside>
           <main className="flex min-w-0 flex-1 flex-col">
+            <SeparationBanner />
             <div className="flex h-12 shrink-0 border-b border-line">
               <div className="w-14 shrink-0 border-r border-line bg-panel" />
               <div className="min-w-0 flex-1">

@@ -247,7 +247,34 @@ def apply_spectral_ops(audio: np.ndarray, sr: int, ops: list[dict], n_fft: int =
     op = {t0, t1, f0, f1, mode: 'erase'|'attenuate'|'heal', amount: dB}
     'heal' rebuilds the magnitude inside the box by interpolating the frames just outside it
     (keeps the phase), which removes clicks/breaths without leaving a hole.
+
+    Only a short window around each box is transformed (the rest of the song is untouched), so a
+    mark on a long song costs the same as on a short clip.
     """
+    out = to_2d(audio).copy()
+    total = out.shape[1]
+    margin = 0.25  # seconds of context on each side (heal needs frames outside the box)
+    for op in ops:
+        t0, t1 = sorted((float(op.get("t0", 0)), float(op.get("t1", 0))))
+        a = max(0, int((t0 - margin) * sr))
+        b = min(total, int((t1 + margin) * sr))
+        if b - a < n_fft:
+            continue
+        seg = out[:, a:b]
+        local = dict(op, t0=t0 - a / sr, t1=t1 - a / sr)
+        processed = _spectral_ops_segment(seg, sr, [local], n_fft, hop)
+        # crossfade back so the segment edges are seamless
+        fade = min(int(0.05 * sr), (b - a) // 4)
+        w = np.ones(b - a, dtype=np.float32)
+        if a > 0:
+            w[:fade] = np.linspace(0, 1, fade, dtype=np.float32)
+        if b < total:
+            w[-fade:] = np.linspace(1, 0, fade, dtype=np.float32)
+        out[:, a:b] = seg * (1 - w) + processed * w
+    return out.astype(np.float32)
+
+
+def _spectral_ops_segment(audio: np.ndarray, sr: int, ops: list[dict], n_fft: int, hop: int) -> np.ndarray:
     x = to_2d(audio)
     _, _, Z = stft(x, fs=sr, nperseg=n_fft, noverlap=n_fft - hop, boundary="even", padded=True)
     F, T = Z.shape[-2], Z.shape[-1]
@@ -262,7 +289,6 @@ def apply_spectral_ops(audio: np.ndarray, sr: int, ops: list[dict], n_fft: int =
         fi = np.nonzero((freqs >= f0) & (freqs <= f1))[0]
         if ti.size == 0 or fi.size == 0:
             continue
-        # feathered box mask
         tf = max(1, int(0.008 * sr / hop))
         ff = max(1, int(fi.size * 0.05))
         mt = np.zeros(T)
@@ -271,8 +297,8 @@ def apply_spectral_ops(audio: np.ndarray, sr: int, ops: list[dict], n_fft: int =
         mf[fi] = 1.0
         k_t = np.hanning(2 * tf + 1)
         k_f = np.hanning(2 * ff + 1)
-        mt = np.clip(np.convolve(mt, k_t / k_t.sum(), mode="same") * 1.0, 0, 1)
-        mf = np.clip(np.convolve(mf, k_f / k_f.sum(), mode="same") * 1.0, 0, 1)
+        mt = np.clip(np.convolve(mt, k_t / k_t.sum(), mode="same"), 0, 1)
+        mf = np.clip(np.convolve(mf, k_f / k_f.sum(), mode="same"), 0, 1)
         box = np.outer(mf, mt)  # (F, T)
         if mode == "heal":
             left = max(0, ti[0] - tf - 1)

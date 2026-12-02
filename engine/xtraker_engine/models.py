@@ -58,18 +58,18 @@ MODELS: dict[str, dict] = {
 PRESETS: dict[str, dict] = {
     "fast": {
         "label": "Rápido",
-        "models": ["htdemucs_ft"],
-        "description": "HTDemucs FT: voz, batería, bajo, otros.",
+        "models": ["htdemucs_6s"],
+        "description": "Voz, batería, bajo, guitarra, piano y otros. ~1 min por canción en un PC normal.",
     },
     "balanced": {
         "label": "Equilibrado",
-        "models": ["bs_roformer", "htdemucs_ft", "htdemucs_6s"],
-        "description": "BS-RoFormer para la voz + HTDemucs FT/6s para el instrumental (7 stems).",
+        "models": ["htdemucs_ft", "htdemucs_6s"],
+        "description": "Voz, batería y bajo más limpios (HTDemucs Fine-Tuned) + guitarra y piano. Unas 5 veces más lento que Rápido.",
     },
     "studio": {
-        "label": "Estudio (máxima calidad)",
+        "label": "Estudio (máxima calidad, requiere GPU)",
         "models": ["bs_roformer", "melband_kim", "karaoke", "htdemucs_ft", "htdemucs_6s", "drumsep"],
-        "description": "Ensamble RoFormer + voz principal/coros + HTDemucs + batería por piezas.",
+        "description": "Cascada RoFormer: voz principal/coros y batería por piezas. Con GPU NVIDIA o Apple Silicon; en CPU puede tardar horas.",
     },
 }
 

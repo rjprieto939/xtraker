@@ -8,6 +8,7 @@ export interface Job {
   pct: number;
   message?: string;
   cancel?: () => void;
+  startedAt?: number;
 }
 
 export interface Toast {

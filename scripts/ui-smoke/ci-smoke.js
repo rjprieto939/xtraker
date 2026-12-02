@@ -2,6 +2,7 @@
 // Placeholders are replaced by scripts/ui-smoke/prepare.py.
 (async () => {
   const SONG = __SONG__, RESULT = __RESULT__, SHOTS = __SHOTS__;
+  window.XT_MAX_SECONDS = __MAXSEC__;
   const { useStore, actions, editing } = window.__xt;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s = () => useStore.getState();
@@ -41,15 +42,21 @@
     await wait(1000);
     const shots = [SHOTS + "/1-inicio.png@0"];
     // open + separate with the preset shipped in the installer (no downloads)
-    const preset = result.models.presets.filter((p) => p.ready).sort((a, b) => b.models.length - a.models.length)[0];
-    if (!preset) throw new Error("no hay ningún preset listo tras la preparación");
+    const preset = result.models.presets.find((p) => p.key === "fast" && p.ready);
+    if (!preset) throw new Error("el preset Rápido no está listo tras la preparación");
     step("separando con " + preset.key);
     const t0 = Date.now();
-    await actions.openAndSeparate(SONG, preset.key, {});
+    const done = actions.openAndSeparate(SONG, preset.key, {});
+    // the song must be open and playable right away, before separation finishes
+    await until(() => s().project && s().project.layers.some((l) => l.id === "mix") && window.__xt.player().buffers.has("mix"), 60000, "apertura inmediata");
+    result.openSeconds = Math.round((Date.now() - t0) / 1000);
+    step(`canción abierta y reproducible en ${result.openSeconds} s`);
     const tick = setInterval(() => { const j = s().jobs.map((x) => `${x.label} ${Math.round(x.pct)}% ${x.message ?? ""}`).join(" | "); if (j) step(j); }, 20000);
-    await until(() => s().project && s().project.layers.length && s().project.layers.every((l) => l.status !== "detecting") && s().project.analysis, 1500000, "separación");
+    await done;
+    await until(() => !s().jobs.some((j) => j.id === "sep") && !s().project.layers.some((l) => l.id === "mix") && s().project.layers.length && s().project.layers.every((l) => l.status !== "detecting") && s().project.analysis, 1500000, "separación");
     clearInterval(tick);
     result.separationSeconds = Math.round((Date.now() - t0) / 1000);
+    if (window.XT_MAX_SECONDS && result.separationSeconds > window.XT_MAX_SECONDS) throw new Error(`demasiado lento: ${result.separationSeconds} s`);
     result.layers = s().project.layers.map((l) => ({ id: l.id, notes: l.notes.length }));
     step("capas " + JSON.stringify(result.layers));
     const bass = s().project.layers.find((l) => l.id === "bass") || s().project.layers.find((l) => l.notes.length);

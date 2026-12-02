@@ -38,8 +38,8 @@ def mix():
 
 
 @pytest.mark.parametrize("preset,expected", [
-    ("fast", {"vocals", "drums", "bass", "other"}),
-    ("balanced", {"lead_vocals", "drums", "bass", "guitar", "piano", "other"}),
+    ("fast", {"vocals", "drums", "bass", "guitar", "piano", "other"}),
+    ("balanced", {"vocals", "drums", "bass", "guitar", "piano", "other"}),
     ("studio", {"lead_vocals", "backing_vocals", "kick", "snare", "toms", "cymbals", "bass", "guitar", "piano", "other"}),
 ])
 def test_cascade_outputs_and_consistency(mix, preset, expected):
@@ -50,7 +50,7 @@ def test_cascade_outputs_and_consistency(mix, preset, expected):
 
 
 def test_cleanup_keeps_removed_parts(mix):
-    stems = separate_array(mix, SR, "balanced", cleanup={"dereverb": True, "denoise": True}, runner=FakeRunner())
+    stems = separate_array(mix, SR, "studio", cleanup={"dereverb": True, "denoise": True}, runner=FakeRunner())
     assert {"vocal_reverb", "vocal_noise"} <= set(stems)
     np.testing.assert_allclose(sum(stems.values()), mix, atol=1e-3)
 
@@ -62,6 +62,10 @@ def test_progress_and_cancel(mix):
     separate_array(mix, SR, "studio", progress=events.append, runner=FakeRunner())
     pcts = [e["pct"] for e in events]
     assert pcts == sorted(pcts) and len(events) >= 7
+    events.clear()
+    separate_array(mix, SR, "balanced", progress=events.append, runner=FakeRunner())
+    pcts = [e["pct"] for e in events]
+    assert pcts == sorted(pcts) and pcts[-1] > 90
     with pytest.raises(Cancelled):
         _Runner(None, lambda: True).run("htdemucs_ft", mix, SR)
 
@@ -74,4 +78,4 @@ def test_real_fast_preset(tmp_path):
     x = np.stack([harmonic(220, 4.0) + harmonic(55, 4.0, n=3)] * 2)
     p = save_audio(tmp_path / "in.wav", x, SR)
     res = separate_file(str(p), str(tmp_path / "out"), "fast")
-    assert {s["id"] for s in res["stems"]} == {"vocals", "drums", "bass", "other"}
+    assert {s["id"] for s in res["stems"]} == {"vocals", "drums", "bass", "guitar", "piano", "other"}

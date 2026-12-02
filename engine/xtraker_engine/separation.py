@@ -67,15 +67,102 @@ def device_info() -> dict:
     return {"device": "cpu", "name": "CPU"}
 
 
+class _StageProgress:
+    """Stand-in for tqdm inside audio-separator: turns its chunk loops into live progress
+    (and makes cancel responsive between chunks)."""
+
+    current = None  # dict(cb, cancel, parts, index, best) of the running model
+
+    def __init__(self, iterable=None, total=None, *_, **__):
+        self.iterable = iterable
+        self.total = total if total is not None else (len(iterable) if hasattr(iterable, "__len__") else 0)
+        self.n = 0
+        cur = _StageProgress.current
+        if cur is not None:
+            cur["index"] += 1  # bag-of-models (e.g. HTDemucs FT = 4 networks) run one loop each
+        self.slot = cur["index"] if cur else 0
+
+    def _report(self):
+        cur = _StageProgress.current
+        if cur:
+            if cur["cancel"]():
+                raise Cancelled()
+            if self.total:
+                frac = min(1.0, (self.slot - 1 + self.n / self.total) / cur["parts"])
+                if frac > cur["best"]:
+                    cur["best"] = frac
+                    cur["cb"](frac)
+
+    def __iter__(self):
+        for x in self.iterable:
+            yield x
+            self.n += 1
+            self._report()
+
+    def update(self, k=1):
+        self.n += k
+        self._report()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def close(self):
+        pass
+
+    def set_description(self, *_a, **_k):
+        pass
+
+    def set_postfix(self, *_a, **_k):
+        pass
+
+    def refresh(self):
+        pass
+
+
+def _patch_tqdm():
+    import sys as _sys
+    import types
+
+    shim = types.SimpleNamespace(tqdm=_StageProgress)  # for modules that do `import tqdm`
+    for name, mod in list(_sys.modules.items()):
+        if not name.startswith("audio_separator.separator.") or mod is None or name == "audio_separator.separator.separator":
+            continue
+        cur = getattr(mod, "tqdm", None)
+        if cur is None or cur is _StageProgress or getattr(cur, "tqdm", None) is _StageProgress:
+            continue  # absent or already patched
+        try:
+            mod.tqdm = shim if isinstance(cur, types.ModuleType) else _StageProgress
+        except Exception:
+            pass
+
+
+def _fast_device() -> bool:
+    return device_info()["device"] in ("cuda", "mps")
+
+
 class _Runner:
     """Loads one model at a time (keeps RAM/VRAM low) and runs it on numpy audio."""
 
-    def __init__(self, progress: ProgressFn | None, cancel: Callable[[], bool] | None):
+    def __init__(self, progress: ProgressFn | None, cancel: Callable[[], bool] | None, quality: str = "fast"):
         self.seps: dict[str, object] = {}  # one Separator per model folder (bundled / user)
         self.sep = None
         self.loaded = None
         self.progress = progress
         self.cancel = cancel or (lambda: False)
+        self.stage_cb = None  # set by separate_array: fraction of the current model run -> overall %
+        gpu = _fast_device()
+        # Measured on CPU: demucs "shifts=2" doubles/triples the time for ~0.2 dB; RoFormer with 8
+        # overlaps is ~4x slower than 2. Quality presets on a GPU keep the heavier settings.
+        heavy = quality == "studio" and gpu
+        self.params = {
+            "demucs_params": {"segment_size": "Default", "shifts": 1 if heavy else 0,
+                              "overlap": 0.25 if heavy else 0.1, "segments_enabled": True},
+            "mdxc_params": {"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
+                            "overlap": 8 if gpu else 2, "pitch_shift": 0},
+        }
 
     def run(self, key: str, audio: np.ndarray, sr: int) -> dict[str, np.ndarray]:
         if self.cancel():
@@ -83,14 +170,20 @@ class _Runner:
         folder = str(models.model_dir_for(key))
         if folder not in self.seps:
             self.seps[folder] = models.make_separator(model_dir=folder, normalization_threshold=1.0,
-                                                      amplification_threshold=0.0, sample_rate=sr)
+                                                      amplification_threshold=0.0, sample_rate=sr, **self.params)
         if self.sep is not self.seps[folder]:
             self.sep = self.seps[folder]
             self.loaded = None
         if self.loaded != key:
             self.sep.load_model(models.MODELS[key]["file"])
             self.loaded = key
-        out = self.sep.separate_numpy(np.ascontiguousarray(to_2d(audio).T), sr)
+        _patch_tqdm()
+        _StageProgress.current = {"cb": self.stage_cb or (lambda f: None), "cancel": self.cancel,
+                                  "parts": 4 if key == "htdemucs_ft" else 1, "index": 0, "best": 0.0}
+        try:
+            out = self.sep.separate_numpy(np.ascontiguousarray(to_2d(audio).T), sr)
+        finally:
+            _StageProgress.current = None
         res = {}
         for name, arr in out.items():
             a = np.asarray(arr, dtype=np.float32).T
@@ -128,23 +221,52 @@ def separate_array(mix: np.ndarray, sr: int, preset: str = "balanced", cleanup: 
     mix = to_2d(mix)
     if mix.shape[0] == 1:
         mix = np.repeat(mix, 2, axis=0)
-    r = runner or _Runner(progress, cancel)
-    steps_total = {"fast": 2, "balanced": 4, "studio": 7}.get(preset, 4) + (1 if cleanup.get("dereverb") else 0) + (
-        1 if cleanup.get("denoise") else 0)
-    step = [0]
+    r = runner or _Runner(progress, cancel, preset)
+    # relative cost of each model run (measured on CPU) -> smooth overall progress
+    plan = {"fast": [("htdemucs_6s", 1.0)], "balanced": [("htdemucs_ft", 5.7), ("htdemucs_6s", 1.0)]}.get(preset)
+    weights = [w for _, w in plan] if plan else [1.0] * ({"studio": 7}.get(preset, 4) + int(bool(cleanup.get("dereverb"))) + int(bool(cleanup.get("denoise"))))
+    total_w = sum(weights) * 1.05  # last 5 % = reconciliation / saving
+    state = {"i": -1, "done": 0.0, "msg": ""}
 
     def report(msg: str):
-        step[0] += 1
+        if state["i"] >= 0:
+            state["done"] += weights[min(state["i"], len(weights) - 1)]
+        state["i"] += 1
+        state["msg"] = msg
         if progress:
-            progress({"stage": "separate", "message": msg, "pct": min(99.0, 100.0 * step[0] / (steps_total + 1))})
+            progress({"stage": "separate", "message": msg, "pct": min(99.0, 100.0 * state["done"] / total_w)})
+
+    def within(frac: float):
+        w = weights[min(max(state["i"], 0), len(weights) - 1)]
+        if progress:
+            progress({"stage": "separate", "message": state["msg"], "pct": min(99.0, 100.0 * (state["done"] + w * frac) / total_w)})
+
+    if hasattr(r, "stage_cb"):
+        r.stage_cb = within
 
     stems: dict[str, np.ndarray] = {}
 
     if preset == "fast":
-        report("HTDemucs FT: voz, batería, bajo, otros")
-        d = r.run("htdemucs_ft", mix, sr)
-        est = {k: _fit(_pick(d, k), mix) for k in ("vocals", "drums", "bass", "other")}
-        report("Reconciliación espectral")
+        report("Separando 6 instrumentos (HTDemucs 6s)")
+        d = r.run("htdemucs_6s", mix, sr)
+        est = {k: _fit(_pick(d, k), mix) for k in ("vocals", "drums", "bass", "guitar", "piano", "other")}
+        report("Limpieza espectral (reconciliación)")
+        return reconcile_stems(mix, est)
+
+    if preset == "balanced":
+        report("Voz, batería y bajo (HTDemucs Fine-Tuned)")
+        ft = r.run("htdemucs_ft", mix, sr)
+        report("Guitarra y piano (HTDemucs 6s)")
+        s6 = r.run("htdemucs_6s", mix, sr)
+        est = {
+            "vocals": _fit(_pick(ft, "vocals"), mix),
+            "drums": _fit(_pick(ft, "drums"), mix),
+            "bass": _fit(_pick(ft, "bass"), mix),
+            "guitar": _fit(_pick(s6, "guitar"), mix),
+            "piano": _fit(_pick(s6, "piano"), mix),
+            "other": _fit(_pick(s6, "other"), mix),
+        }
+        report("Limpieza espectral (reconciliación)")
         return reconcile_stems(mix, est)
 
     # ---- Stage 1: vocals / instrumental ----

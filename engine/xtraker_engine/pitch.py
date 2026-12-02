@@ -155,7 +155,10 @@ def segment_monophonic(midi: np.ndarray, amp_db: np.ndarray, layer: str = "", ga
 
 
 def detect_monophonic(audio: np.ndarray, sr: int, layer: str = "", fmin: float = 50.0, fmax: float = 1100.0,
-                      method: str = "harvest") -> list[Note]:
+                      method: str | None = None) -> list[Note]:
+    # Harvest is the most accurate F0 tracker but ~20x slower than DIO+StoneMask; use it only on short clips
+    if method is None:
+        method = "harvest" if audio.shape[-1] < 45 * sr else "dio"
     import librosa
 
     mono = to_mono(audio)

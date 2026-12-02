@@ -55,7 +55,7 @@ describe("Manual", () => {
     expect(screen.getAllByText("1. Primeros pasos").length).toBeGreaterThan(0);
     expect(screen.getByText(/Instalar y usar en un disco externo/)).toBeTruthy();
     fireEvent.click(screen.getByText("Siguiente →"));
-    expect(screen.getByText(/Rápido/)).toBeTruthy();
+    expect(screen.getAllByText(/Rápido/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("Acerca de Xtraker"));
     expect(screen.getByText("Versión de la app")).toBeTruthy();
     useStore.getState().setDialog("help", false);

@@ -137,8 +137,9 @@ jobs:
           "Tamaño instalado: $([math]::Round(((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1GB), 2)) GB"
           $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Xtraker.lnk"
           if (Test-Path $lnk) { "Icono del escritorio: OK ($lnk)" } else { "AVISO: no se encontró el icono del escritorio ($lnk)" }
-          python scripts/make_test_song.py "$env:RUNNER_TEMP\song.wav"
-          python scripts/ui-smoke/prepare.py "$env:RUNNER_TEMP\song.wav" "$env:RUNNER_TEMP\smoke-result.json" "smoke-shots" "$env:RUNNER_TEMP\smoke.js"
+          # a full 3-minute song; the Rápido preset must open it instantly and finish within 4 minutes
+          python scripts/make_test_song.py "$env:RUNNER_TEMP\song3.wav" 180
+          python scripts/ui-smoke/prepare.py "$env:RUNNER_TEMP\song3.wav" "$env:RUNNER_TEMP\smoke-result.json" "smoke-shots" "$env:RUNNER_TEMP\smoke.js" 240
           $env:XTRAKER_AUTOMATION = "$env:RUNNER_TEMP\smoke.js"
           $p = Start-Process -FilePath "$dir\Xtraker.exe" -PassThru
           $deadline = (Get-Date).AddMinutes(35)
@@ -155,7 +156,7 @@ jobs:
           $m = Get-ChildItem "$dir\XtrakerData\models" -File -ErrorAction SilentlyContinue
           if (-not $m) { throw "Los modelos no se descargaron en la carpeta junto a la app" }
           if (Test-Path "$env:APPDATA\Xtraker\models") { throw "Se escribieron datos en el disco del sistema (%APPDATA%)" }
-          "OK: separación en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
+          "OK: canción abierta en $($r.openSeconds) s; separada (3 min de audio) en $($r.separationSeconds) s; datos en $($r.app.dataDir)"
 
       - name: Upload app screenshots
         if: always() && runner.os == 'Windows'

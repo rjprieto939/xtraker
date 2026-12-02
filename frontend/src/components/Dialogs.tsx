@@ -177,12 +177,29 @@ export function SeparateDialog() {
   const setDialog = useStore((s) => s.setDialog);
   const { list } = useModels(open);
   const [file, setFile] = useState<string | null>(null);
-  const [preset, setPreset] = useState("balanced");
+  const [preset, setPreset] = useState("fast");
+  const [hw, setHw] = useState<{ gpu: boolean; cores: number } | null>(null);
   useEffect(() => {
-    if (!list) return;
-    const best = ["balanced", "fast"].find((k) => list.presets.find((p) => p.key === k)?.ready);
-    if (best) setPreset(best);
-  }, [list]);
+    if (!open) return;
+    Promise.all([api.engine.call("info"), api.app.info()])
+      .then(([e, a]) => setHw({ gpu: e.device === "cuda" || e.device === "mps", cores: a.cpus }))
+      .catch(() => setHw({ gpu: false, cores: 4 }));
+  }, [open]);
+  useEffect(() => {
+    if (!list || !hw) return;
+    // on a GPU the better preset is still fast; on CPU "Rápido" is the sensible default
+    const order = hw.gpu ? ["balanced", "fast"] : ["fast", "balanced"];
+    const best = order.find((k) => list.presets.find((p) => p.key === k)?.ready) ?? "fast";
+    setPreset(best);
+  }, [list, hw]);
+  const estimate = (key: string): string => {
+    if (!hw) return "";
+    // measured: Rápido ≈ 0.36x song length on 2 CPU cores; Equilibrado ≈ 6x Rápido; Estudio ≈ 30x on CPU
+    const base = (3 * 60 * 0.36 * 2) / Math.max(2, Math.min(hw.cores, 16));
+    const secs = hw.gpu ? { fast: 10, balanced: 40, studio: 180 }[key] ?? 60 : { fast: base, balanced: base * 6, studio: base * 40 }[key] ?? base;
+    const t = secs < 60 ? `${Math.round(secs / 5) * 5 || 5} s` : secs < 3600 ? `${Math.round(secs / 60)} min` : `${(secs / 3600).toFixed(1)} h`;
+    return `≈ ${t} por canción de 3 min en este equipo${!hw.gpu && key === "studio" ? " (no recomendado sin GPU)" : ""}`;
+  };
   const [dereverb, setDereverb] = useState(false);
   const [denoise, setDenoise] = useState(false);
   if (!open) return null;
@@ -202,7 +219,7 @@ export function SeparateDialog() {
             disabled={!file}
             onClick={() => {
               setDialog("separate", false);
-              void openAndSeparate(file!, preset, { dereverb, denoise });
+              void openAndSeparate(file!, preset, preset === "studio" ? { dereverb, denoise } : {});
             }}
           >
             Separar
@@ -227,17 +244,18 @@ export function SeparateDialog() {
                 )}
               </div>
               <div className="text-[11px] text-muted">{p.description}</div>
+              <div className={`mt-0.5 text-[11px] ${!hw?.gpu && p.key === "studio" ? "text-[#FFB547]" : "text-accent"}`}>{estimate(p.key)}</div>
             </div>
           </label>
         ))}
       </div>
       <div className="mt-4 space-y-1.5 rounded-lg border border-line p-3">
-        <div className="text-[10px] font-semibold tracking-wider text-muted uppercase">Limpieza de voz (etapa 3, opcional)</div>
+        <div className="text-[10px] font-semibold tracking-wider text-muted uppercase">Limpieza de voz (solo preset Estudio)</div>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={dereverb} onChange={(e) => setDereverb(e.target.checked)} /> De-reverb (la reverb quitada queda en su propio stem)
+          <input type="checkbox" disabled={preset !== "studio"} checked={dereverb && preset === "studio"} onChange={(e) => setDereverb(e.target.checked)} /> De-reverb (la reverb quitada queda en su propio stem)
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={denoise} onChange={(e) => setDenoise(e.target.checked)} /> De-noise (el ruido quitado queda en su propio stem)
+          <input type="checkbox" disabled={preset !== "studio"} checked={denoise && preset === "studio"} onChange={(e) => setDenoise(e.target.checked)} /> De-noise (el ruido quitado queda en su propio stem)
         </label>
       </div>
     </Modal>

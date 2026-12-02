@@ -1,5 +1,6 @@
 import { AlertTriangle, AudioWaveform, BookOpen, Box, FolderOpen, HardDrive, ListMusic, Loader2, Mic, RefreshCw, Stethoscope, X } from "lucide-react";
 import { runAutoSetup, useSetup } from "../lib/setup";
+import { etaText } from "../lib/actions";
 import { useAppInfo } from "../lib/appInfo";
 import { useEffect, useState } from "react";
 import { openProject } from "../lib/actions";
@@ -191,13 +192,47 @@ function SetupPanel() {
       {st.phase === "downloading" && (
         <>
           <div className="mb-3 text-[11px] text-muted">
-            Descarga automática del motor de IA y los modelos básicos (~470 MB, una sola vez). No tienes que hacer nada.
+            Descarga automática del motor de IA y del modelo básico (~200 MB, una sola vez). No tienes que hacer nada.
           </div>
           <div className="mb-1 truncate text-[11px] text-muted">{st.detail || "Conectando…"}</div>
           <div className="h-2 overflow-hidden rounded-full bg-bg">
             <div className="h-full bg-gradient-to-r from-accent to-accent2 transition-[width]" style={{ width: `${st.pct}%` }} />
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+/** Shown on top of the editor while a song is being separated (the original is already playable). */
+export function SeparationBanner() {
+  const sep = useStore((s) => s.jobs.find((j) => j.id === "sep"));
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!sep) return;
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [!!sep]);
+  if (!sep) return null;
+  return (
+    <div className="flex items-center gap-3 border-b border-line bg-accent/10 px-4 py-2 text-[12px]">
+      <Loader2 size={14} className="shrink-0 animate-spin text-accent" />
+      <div className="min-w-0 flex-1">
+        <div className="flex justify-between gap-3">
+          <span className="truncate font-semibold">{sep.label} — {sep.message ?? "preparando…"}</span>
+          <span className="shrink-0 font-mono text-muted">
+            {Math.round(sep.pct)}% · {etaText(sep.startedAt, sep.pct)}
+          </span>
+        </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg">
+          <div className="h-full bg-gradient-to-r from-accent to-accent2 transition-[width] duration-500" style={{ width: `${sep.pct}%` }} />
+        </div>
+        <div className="mt-0.5 text-[10px] text-muted">Puedes escuchar la canción original mientras tanto (Espacio).</div>
+      </div>
+      {sep.cancel && (
+        <button className="btn" onClick={sep.cancel}>
+          Cancelar
+        </button>
       )}
     </div>
   );

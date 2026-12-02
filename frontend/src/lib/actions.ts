@@ -42,11 +42,51 @@ export interface SeparationResult {
   stems: { id: string; name: string; kind: StemKind; path: string; rmsDb: number }[];
 }
 
+async function runPool<T>(items: T[], size: number, fn: (x: T) => Promise<void>) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift()!);
+  }));
+}
+
+export function etaText(startedAt: number | undefined, pct: number): string {
+  if (!startedAt || pct < 3) return "calculando tiempo…";
+  const elapsed = (Date.now() - startedAt) / 1000;
+  const left = Math.max(0, (elapsed * (100 - pct)) / pct);
+  if (left < 60) return `quedan ~${Math.max(5, Math.round(left / 5) * 5)} s`;
+  return `quedan ~${Math.round(left / 60)} min`;
+}
+
 export async function openAndSeparate(path: string, preset: string, cleanup: { dereverb?: boolean; denoise?: boolean }) {
   const name = baseName(path);
   const sessionDir = await api.session.create(name);
   const jobId = "sep";
-  S().addJob({ id: jobId, label: `Separando «${name}»`, pct: 0 });
+  S().addJob({ id: jobId, label: `Separando «${name}»`, pct: 0, startedAt: Date.now() });
+  // 1) open the song right away as one playable layer while the stems are being separated
+  player().pause();
+  for (const id of [...player().buffers.keys()]) player().removeLayer(id);
+  const mixLayer = makeLayer("mix", "Canción original (separando…)", "poly", path, { color: "#8A90A2", locked: true });
+  let duration = 0;
+  try {
+    const buf = await player().decode(await api.fs.read(path));
+    player().setBuffer("mix", buf);
+    duration = buf.duration;
+  } catch {
+    /* formats Chromium cannot decode still separate fine */
+  }
+  S().setProject({
+    name,
+    sessionDir,
+    sourcePath: path,
+    mix: path,
+    duration: duration || 1,
+    sr: 44100,
+    layers: [mixLayer],
+    analysis: null,
+    masterFx: [],
+    masterVolume: 0,
+  });
+  void analyzeProject();
   try {
     const { promise, cancel } = await api.engine.callCancellable<SeparationResult>(
       "separate",
@@ -55,30 +95,30 @@ export async function openAndSeparate(path: string, preset: string, cleanup: { d
     );
     S().updateJob(jobId, { cancel: () => void cancel() });
     const res = await promise;
+    if (S().project?.sessionDir !== sessionDir) return; // user opened something else meanwhile
     // keep only audible stems (e.g. a song with no piano yields a silent piano stem)
     const stems = res.stems.filter((s) => s.rmsDb > -70);
     const layers = stems.map((s) => makeLayer(s.id, s.name, s.kind, s.path));
-    const project: ProjectState = {
-      name,
-      sessionDir,
-      sourcePath: path,
-      mix: res.mix,
-      duration: res.duration,
-      sr: res.sr,
-      layers,
-      analysis: null,
-      masterFx: [],
-      masterVolume: 0,
-    };
-    player().pause();
-    for (const id of [...player().buffers.keys()]) player().removeLayer(id);
-    S().setProject(project);
-    S().toast("success", `Separado en ${stems.length} stems (${res.seconds}s, ${res.device.toUpperCase()})`);
+    player().removeLayer("mix");
+    useStore.setState((st) =>
+      st.project
+        ? {
+            project: { ...st.project, mix: res.mix, duration: res.duration, sr: res.sr, layers },
+            activeLayerId: layers[0]?.id ?? null,
+            selection: [],
+            past: [],
+            future: [],
+          }
+        : {},
+    );
+    S().removeJob(jobId);
+    S().toast("success", `Separado en ${stems.length} pistas en ${res.seconds} s (${res.device.toUpperCase()}). Detectando notas…`);
     await Promise.all(layers.map(loadLayerAudio));
-    void analyzeProject();
-    for (const l of layers) await detectNotes(l.id);
+    await runPool(layers, 2, (l) => detectNotes(l.id));
   } catch (e) {
-    S().toast("error", `Separación fallida: ${errText(e)}`);
+    const msg = errText(e);
+    S().toast(msg.includes("Cancelled") ? "info" : "error", msg.includes("Cancelled") ? "Separación cancelada. La canción original sigue abierta." : `Separación fallida: ${msg}`);
+    S().updateLayer("mix", { name: "Canción original" }, false);
   } finally {
     S().removeJob(jobId);
   }

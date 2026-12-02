@@ -41,7 +41,7 @@ const SECTIONS: Section[] = [
             <>Abre Xtraker con el icono del escritorio.</>,
             <>Pulsa <b>Abrir canción</b> y elige un archivo de audio (WAV, MP3, FLAC, AIFF, OGG o M4A).</>,
             <>Elige una calidad (ver sección 2) y pulsa <b>Separar</b>.</>,
-            <>La primera vez Xtraker descarga solo, sin que hagas nada, el motor de IA y los modelos básicos (~470 MB). Después sigue descargando en segundo plano los modelos de mejor calidad (Equilibrado, ~700 MB) mientras ya puedes trabajar. Luego funciona sin internet.</>,
+            <>La primera vez Xtraker descarga solo, sin que hagas nada, el motor de IA y el modelo básico (~200 MB). Después descarga en segundo plano los modelos de calidad Equilibrado (~340 MB) mientras ya puedes trabajar. Luego funciona sin internet.</>,
           ]}
         />
         <Tip>Si tienes una tarjeta gráfica NVIDIA puedes activar la aceleración CUDA en el gestor de modelos (icono del cubo). En Mac con chip Apple la aceleración Metal ya viene activada.</Tip>
@@ -65,9 +65,9 @@ const SECTIONS: Section[] = [
         <P>Al separar, Xtraker crea una capa por instrumento. Hay tres niveles de calidad:</P>
         <List
           items={[
-            <><b>Rápido</b>: voz, batería, bajo y otros. Ideal para probar.</>,
-            <><b>Equilibrado</b> (recomendado): voz muy limpia más batería, bajo, guitarra, piano y otros.</>,
-            <><b>Estudio</b>: la máxima calidad. Además separa voz principal y coros, y la batería en kick, snare, toms y platos. Es el más lento y la primera vez descarga ~2 GB de modelos extra.</>,
+            <><b>Rápido</b> (recomendado sin tarjeta gráfica): voz, batería, bajo, guitarra, piano y otros. Alrededor de 1 minuto por canción.</>,
+            <><b>Equilibrado</b>: voz, batería y bajo más limpios. Unas 5–6 veces más lento que Rápido.</>,
+            <><b>Estudio</b>: la máxima calidad (voz principal y coros, batería por piezas). Solo recomendable con tarjeta gráfica NVIDIA o Mac con chip Apple; sin ella puede tardar horas. La primera vez descarga ~2 GB de modelos extra.</>,
           ]}
         />
         <H>Limpieza de voz (opcional)</H>
@@ -78,7 +78,7 @@ const SECTIONS: Section[] = [
           ]}
         />
         <P>Lo que se quita no se pierde: queda en su propia capa por si lo necesitas.</P>
-        <Tip>En una computadora sin tarjeta gráfica, «Estudio» puede tardar varios minutos por canción. Puedes seguir trabajando; el progreso aparece abajo a la derecha.</Tip>
+        <Tip>La canción se abre al instante y puedes escucharla mientras se separa. Arriba del editor verás el porcentaje y el tiempo que falta; puedes cancelar cuando quieras. La ventana de separación te muestra cuánto tardará cada calidad en tu equipo.</Tip>
       </>
     ),
   },

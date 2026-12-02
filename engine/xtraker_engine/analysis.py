@@ -33,10 +33,10 @@ def _chroma(y: np.ndarray, sr: int, hop: int = 2048) -> np.ndarray:
     return librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop, bins_per_octave=36)
 
 
-def detect_key(audio: np.ndarray, sr: int) -> dict:
+def detect_key(audio: np.ndarray, sr: int, chroma: np.ndarray | None = None) -> dict:
     """Krumhansl-Schmuckler key estimation on CQT chroma."""
-    y = to_mono(audio)
-    chroma = _chroma(y, sr)
+    if chroma is None:
+        chroma = _chroma(to_mono(audio), sr)
     profile = chroma.sum(axis=1)
     if profile.sum() <= 0:
         return {"tonic": "C", "mode": "major", "confidence": 0.0, "scale": SCALE_STEPS["major"], "pcs": SCALE_STEPS["major"]}
@@ -97,13 +97,15 @@ def _chord_templates() -> tuple[np.ndarray, list[str]]:
     return np.array(temps), names
 
 
-def detect_chords(audio: np.ndarray, sr: int, beats: list[float] | None = None, min_conf: float = 0.55) -> list[dict]:
+def detect_chords(audio: np.ndarray, sr: int, beats: list[float] | None = None, min_conf: float = 0.55,
+                  chroma: np.ndarray | None = None) -> list[dict]:
     """Beat-synchronous chord recognition. Returns [{start, end, chord, confidence}]."""
     import librosa
 
     y = to_mono(audio)
     hop = 2048
-    chroma = _chroma(y, sr, hop)
+    if chroma is None:
+        chroma = _chroma(y, sr, hop)
     times = librosa.frames_to_time(np.arange(chroma.shape[1]), sr=sr, hop_length=hop)
     duration = len(y) / sr
     if beats is None or len(beats) < 2:
@@ -133,5 +135,12 @@ def detect_chords(audio: np.ndarray, sr: int, beats: list[float] | None = None, 
 
 
 def analyze(audio: np.ndarray, sr: int) -> dict:
+    import librosa
+
+    # analyse at 11 kHz: tempo, key and chords only need the low/mid spectrum (4x less work)
+    if sr > 11025:
+        audio = librosa.resample(to_mono(audio), orig_sr=sr, target_sr=11025, res_type="soxr_hq")
+        sr = 11025
     tempo = detect_tempo(audio, sr)
-    return {"tempo": tempo, "key": detect_key(audio, sr), "chords": detect_chords(audio, sr, tempo["beats"])}
+    chroma = _chroma(to_mono(audio), sr, 2048)  # computed once, shared by key and chords
+    return {"tempo": tempo, "key": detect_key(audio, sr, chroma), "chords": detect_chords(audio, sr, tempo["beats"], chroma=chroma)}
